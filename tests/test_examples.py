@@ -9,9 +9,11 @@ Ollie Tooth (oliver.tooth@noc.ac.uk)
 """
 from pathlib import Path
 
+import numpy as np
 import pytest
 import xarray as xr
 
+from nemo_cookbook import processing
 from nemo_cookbook.examples import get_filepaths
 
 
@@ -39,6 +41,53 @@ class TestGetFilepaths():
 
 
 class TestNEMODataTreeExamples():
+    def test_example_nested_nemodatatree(self, example_nested_nemodatatree):
+        nemo = example_nested_nemodatatree
+        nest_attrs = {"nftype": None, "iperio": False, "rx": 2, "ry": 2,
+                      "imin": 4, "imax": 7, "jmin": 4, "jmax": 7}
+
+        for grid in ["gridT", "gridU", "gridV", "gridW", "gridF"]:
+            node = f"{grid}/1_{grid}"
+            ds = nemo[node].to_dataset(inherit=False)
+
+            # -- Verify nest attributes & child domain sizes -- #
+            for key, value in nest_attrs.items():
+                assert nemo[node].attrs[key] == value
+            assert ds.sizes["i1"] == (7 - 4) * 2
+            assert ds.sizes["j1"] == (7 - 4) * 2
+            assert ds.sizes["k1"] == 5
+            assert ds.sizes["time_counter"] == 3
+
+            # -- Verify parent indices match NEMO Cookbook convention -- #
+            ds_ref = processing._add_parent_indices(
+                ds=ds.drop_vars(["i_i1", "j_j1"]), grid=grid, parent="/", label="1"
+            )
+            np.testing.assert_allclose(ds["i_i1"], ds_ref["i_i1"], rtol=0, atol=0)
+            np.testing.assert_allclose(ds["j_j1"], ds_ref["j_j1"], rtol=0, atol=0)
+
+        # -- Verify child cell area equals parent nest area (round-off only) -- #
+        child_area = (nemo["gridT/1_gridT"]["e1t"] * nemo["gridT/1_gridT"]["e2t"]).sum()
+        parent_area = (nemo["gridT"]["e1t"] * nemo["gridT"]["e2t"]).sel(
+            i=slice(4, 6), j=slice(4, 6)
+        ).sum()
+        np.testing.assert_allclose(child_area, parent_area, rtol=1e-12)
+
+        # -- Verify child boundary U/V-points coincide with parent (round-off only) -- #
+        np.testing.assert_allclose(
+            nemo["gridU/1_gridU"]["1_glamu"].sel(i1=6.5),
+            nemo["gridU"]["glamu"].sel(i=6.5, j=4).item(),
+            rtol=1e-12,
+        )
+        np.testing.assert_allclose(
+            nemo["gridV/1_gridV"]["1_gphiv"].sel(j1=6.5),
+            nemo["gridV"]["gphiv"].sel(j=6.5, i=4).item(),
+            rtol=1e-12,
+        )
+
+        # Close files associated with NEMODataTree:
+        nemo.close()
+
+
     def test_orca2_nemodatatree(self, example_ORCA2_nemodatatree):
         # -- Create example NEMODataTree for AGRIF_DEMO configuration -- #
         nemo = example_ORCA2_nemodatatree(linssh=False, vco_ref=False, vco="1d", keep_dom_vars=None)
@@ -48,6 +97,8 @@ class TestNEMODataTreeExamples():
         nodes = [entry[0] for entry in list(nemo.subtree_with_keys)]
         for node in ['gridT', 'gridU', 'gridV', 'gridW']:
             assert node in nodes
+            assert "nftype" in nemo[node].attrs
+            assert "iperio" in nemo[node].attrs
             grid_suffix = node[-1].lower()
             for factor in [f"e1{grid_suffix}", f"e2{grid_suffix}", f"e3{grid_suffix}"]:
                 assert factor in nemo[node].data_vars
@@ -67,6 +118,8 @@ class TestNEMODataTreeExamples():
         nodes = [entry[0] for entry in list(nemo.subtree_with_keys)]
         for node in ['gridT', 'gridU', 'gridV', 'gridW']:
             assert node in nodes
+            assert "nftype" in nemo[node].attrs
+            assert "iperio" in nemo[node].attrs
             grid_suffix = node[-1].lower()
             for factor in [f"e1{grid_suffix}", f"e2{grid_suffix}", f"e3{grid_suffix}"]:
                 assert factor in nemo[node].data_vars
@@ -86,6 +139,8 @@ class TestNEMODataTreeExamples():
         nodes = [entry[0] for entry in list(nemo.subtree_with_keys)]
         for node in ['gridT', 'gridU', 'gridV', 'gridF']:
             assert node in nodes
+            assert "nftype" in nemo[node].attrs
+            assert "iperio" in nemo[node].attrs
             grid_suffix = node[-1].lower()
             assert f"e3{grid_suffix}_0" in nemo[node].data_vars
             assert f"h{grid_suffix}_0" in nemo[node].data_vars
@@ -103,6 +158,8 @@ class TestNEMODataTreeExamples():
         nodes = [entry[0] for entry in list(nemo.subtree_with_keys)]
         for node in ['gridT', 'gridU', 'gridV', 'gridF']:
             assert node in nodes
+            assert "nftype" in nemo[node].attrs
+            assert "iperio" in nemo[node].attrs
         # Verify that the domain_cfg variable 'bathy_metry' has been retained:
         assert "bathy_metry" in nemo["gridT"].data_vars
         assert nemo["gridT/bathy_metry"].dims == ("j", "i")
@@ -123,6 +180,8 @@ class TestNEMODataTreeExamples():
                      'gridT/1_gridT/2_gridT', 'gridU/1_gridU/2_gridU', 'gridV/1_gridV/2_gridV', 'gridW/1_gridW/2_gridW'
                      ]:
             assert node in nodes
+            assert "nftype" in nemo[node].attrs
+            assert "iperio" in nemo[node].attrs
             grid_suffix = node[-1].lower()
             for factor in [f"e1{grid_suffix}", f"e2{grid_suffix}", f"e3{grid_suffix}"]:
                 assert factor in nemo[node].data_vars
@@ -161,6 +220,8 @@ class TestNEMODataTreeExamples():
                      'gridT/1_gridT/2_gridT', 'gridU/1_gridU/2_gridU', 'gridV/1_gridV/2_gridV', 'gridW/1_gridW/2_gridW'
                      ]:
             assert node in nodes
+            assert "nftype" in nemo[node].attrs
+            assert "iperio" in nemo[node].attrs
             grid_suffix = node[-1].lower()
             for factor in [f"e1{grid_suffix}", f"e2{grid_suffix}", f"e3{grid_suffix}"]:
                 assert factor in nemo[node].data_vars
@@ -196,6 +257,8 @@ class TestNEMODataTreeExamples():
         nodes = [entry[0] for entry in list(nemo.subtree_with_keys)]
         for node in ['gridT', 'gridU', 'gridV']:
             assert node in nodes
+            assert "nftype" in nemo[node].attrs
+            assert "iperio" in nemo[node].attrs
             grid_suffix = node[-1].lower()
             for factor in [f"e1{grid_suffix}", f"e2{grid_suffix}"]:
                 assert factor in nemo[node].data_vars

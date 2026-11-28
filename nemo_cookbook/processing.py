@@ -605,6 +605,11 @@ def _add_domain_vars(
                                                                             vco_ref=vco_ref
                                                                             )
 
+        # Assign zonal periodicity grid node attrs:
+        d_grids[f"grid{grid_type.upper()}"] = (
+            d_grids[f"grid{grid_type.upper()}"].assign_attrs(nftype=nftype, iperio=iperio)
+            )
+
     # -- Retain specified domain_cfg variables -- #
     if keep_dom_vars is not None:
         for var in keep_dom_vars:
@@ -615,9 +620,6 @@ def _add_domain_vars(
                     message=f"Cannot include domain variable '{var}' in NEMODataTree - variable not found in domain_cfg dataset.",
                     stacklevel=2
                     )
-
-    # -- Assign Global Attributes -- #
-    d_grids[f"grid{grid_type.upper()}"] = d_grids[f"grid{grid_type.upper()}"].assign_attrs(nftype=nftype, iperio=iperio)
 
     return d_grids
 

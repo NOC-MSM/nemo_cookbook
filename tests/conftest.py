@@ -24,7 +24,7 @@ def example_global_nemodatatree() -> NEMODataTree:
     Returns
     -------
     NEMODataTree
-        Example NEMODataTree with idealised grid and variable data.
+        Example global NEMODataTree with idealised grid and variable data.
     """
     # -- Define grid dimensions -- #
     nt, nk, nj, ni = 3, 5, 10, 10
@@ -260,6 +260,105 @@ def example_global_nemodatatree() -> NEMODataTree:
 
     return nemo
 
+
+@pytest.fixture
+def example_nested_nemodatatree(example_global_nemodatatree) -> NEMODataTree:
+    """
+    Fixture to create an example, idealised AGRIF nested NEMODataTree.
+
+    The parent domain (dom='.') is `example_global_nemodatatree`. A single child
+    domain (dom='1') covers (imin=4, imax=7, jmin=4, jmax=7) with refinement factors rx = ry = 2, giving a
+    6 x 6 child grid without ghost points. The child domain is not zonally periodic
+    (iperio=False).
+
+    Returns
+    -------
+    NEMODataTree
+        Example nested NEMODataTree with idealised parent and child domains.
+    """
+    nemo = example_global_nemodatatree.copy()
+
+    # -- Define child nest properties (NEMO 1-based parent indices) -- #
+    rx, ry = 2, 2
+    imin, imax, jmin, jmax = 4, 7, 4, 7
+    nest_attrs = {"nftype": None, "iperio": False, "rx": rx, "ry": ry,
+                  "imin": imin, "imax": imax, "jmin": jmin, "jmax": jmax}
+
+    # -- Define child grid dimensions -- #
+    nt, nk = nemo["gridT"].sizes["time_counter"], nemo["gridT"].sizes["k"]
+    ni1, nj1 = (imax - imin) * rx, (jmax - jmin) * ry
+    time_data = nemo["gridT"]["time_counter"].values
+
+    # Parent geographical coordinates are linear in parent (i, j) index with
+    # spacing of half a grid cell given by (see example_global_nemodatatree):
+    dlam = 360 / (2 * nemo["gridT"].sizes["i"] - 1)
+    dphi = 180 / (2 * nemo["gridT"].sizes["j"] - 1)
+
+    # -- Add child grids -- #
+    # (i, j, k) offsets of NEMO grid points relative to T-points:
+    offsets = {"T": (0, 0, 0), "U": (0.5, 0, 0), "V": (0, 0.5, 0),
+               "W": (0, 0, -0.5), "F": (0.5, 0.5, 0)}
+    for g, (di, dj, dk) in offsets.items():
+        gl = g.lower()
+        i1 = np.arange(1, ni1 + 1) + di
+        j1 = np.arange(1, nj1 + 1) + dj
+        k1 = np.arange(1, nk + 1) + dk
+
+        # Fractional parent indices of child grid points:
+        xp = imin - 0.5 + (i1 - 0.5) / rx
+        yp = jmin - 0.5 + (j1 - 0.5) / ry
+        glam = np.tile(-180 + 2 * (xp - 1) * dlam, (nj1, 1))
+        gphi = np.tile(-90 + 2 * (yp - 1) * dphi, (ni1, 1)).T
+
+        # Parent indices of child grid points (see processing._add_parent_indices):
+        i_i1 = np.repeat(np.arange(imin, imax) + di, rx)
+        j_j1 = np.repeat(np.arange(jmin, jmax) + dj, ry)
+
+        ds = xr.Dataset(
+            data_vars={
+                # Parent e1 = e2 = 1 m, refined by rx, ry:
+                f"e1{gl}": (("j1", "i1"), np.full((nj1, ni1), 1 / rx)),
+                f"e2{gl}": (("j1", "i1"), np.full((nj1, ni1), 1 / ry)),
+                f"e3{gl}": (("time_counter", "k1", "j1", "i1"),
+                            np.full((nt, nk, nj1, ni1), 50.0)),
+                f"{gl}maskutil": (("j1", "i1"), np.ones((nj1, ni1), dtype=bool)),
+                f"{gl}mask": (("k1", "j1", "i1"), np.ones((nk, nj1, ni1), dtype=bool)),
+            },
+            coords={
+                "time_counter": time_data,
+                "k1": k1,
+                "j1": j1,
+                "i1": i1,
+                f"1_glam{gl}": (("j1", "i1"), glam),
+                f"1_gphi{gl}": (("j1", "i1"), gphi),
+                f"1_depth{gl}": ("k1", nemo[f"grid{g}"][f"depth{gl}"].values),
+                "i_i1": ("i1", i_i1),
+                "j_j1": ("j1", j_j1),
+            },
+            attrs=nest_attrs,
+        )
+        nemo[f"grid{g}/1_grid{g}"] = ds
+
+    # -- Add Example Variables -- #
+    dims = ("time_counter", "k1", "j1", "i1")
+    for g, var, value in [("T", "thetao_con", 10.0), ("U", "uo", 2.0),
+                          ("V", "vo", 2.0), ("W", "wo", 1.0), ("F", "fo", 1.0)]:
+        node = f"grid{g}/1_grid{g}"
+        da = xr.DataArray(data=value * np.ones((nt, nk, nj1, ni1)), dims=dims)
+        nemo[node][var] = da.where(nemo[node][f"{g.lower()}mask"])
+
+    # Sea surface temperature: parent gradient (10 degC + 1 degC per parent
+    # i-index) evaluated at child T-points:
+    xp_t = imin - 0.5 + (nemo["gridT/1_gridT"]["i1"].values - 0.5) / rx
+    tos_con = xr.DataArray(data=np.ones((nt, nj1, 1)) * (10 + (xp_t - 1)),
+                           dims=("time_counter", "j1", "i1"))
+    nemo["gridT/1_gridT"]["tos_con"] = tos_con.where(nemo["gridT/1_gridT"]["tmaskutil"])
+
+    # Add name attribute to the NEMODataTree:
+    nemo.name = "Example AGRIF NEMO Model"
+
+    return nemo
+
 @pytest.fixture
 def example_regional_nemodatatree() -> NEMODataTree:
     """
@@ -389,7 +488,7 @@ def example_regional_nemodatatree() -> NEMODataTree:
                                     j=np.arange(1, nj + 1),
                                     k=np.arange(1, nk + 1) - 0.5,
                                     time_counter=time_data,
-                                    gphiw=(("j", "i"), gphi[1::2, :]),
+                                    gphiw=(("j", "i"), gphi[::2, :]),
                                     glamw=(("j", "i"), glam[:, ::2]),
                                     depthw=(("k"), np.arange(0, 250, 50))
                                     )

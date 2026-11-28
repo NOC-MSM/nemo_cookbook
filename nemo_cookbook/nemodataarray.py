@@ -107,7 +107,10 @@ class NEMODataArray:
         self._dom_prefix = dom_prefix
         self._dom_suffix = dom_suffix
         self._grid_suffix = grid_suffix
-        self._nftype = self._tree.attrs.get("nftype", None)
+        if dom == ".":
+            self._nftype = self._tree.attrs.get("nftype", None)
+        else:
+            self._nftype = None
 
         # -- Assign NEMO dimension names -- #
         # Spatial dimensions:
@@ -370,6 +373,11 @@ class NEMODataArray:
                 raise ValueError(
                     f"north fold type (nftype) is not defined for NEMO model grid '{self._grid}'. "
                     "add_halos() is only available for north folding NEMO model domains."
+                )
+            if self._dom != ".":
+                raise ValueError(
+                    f"add_halos() is only available for north folding NEMO parent domain variables. "
+                    f"variable originates from child/grandchild domain '{self._dom}'"
                 )
             for dim in (self.i_name, self.j_name):
                 if dim not in self._da.dims:
@@ -891,7 +899,8 @@ class NEMODataArray:
 
         # -- Collect variable, weights & mask -- #
         da = self.apply_mask(mask=mask).data
-        weights = self._tree._get_weights(grid=self._grid, dims=dims).sel_like(da).data
+        weight_dims = [dim.replace(self._dom_suffix, "") for dim in dims]
+        weights = self._tree._get_weights(grid=self._grid, dims=weight_dims).sel_like(da).data
 
         # -- Perform integration -- #
         if cum_dims is not None:
@@ -1301,7 +1310,7 @@ class NEMODataArray:
         )
 
         # -- Construct transformed variable Dataset -- #
-        dims = [dim if dim != "k" else "k_new" for dim in self.dims]
+        dims = [dim if dim != self.k_name else "k_new" for dim in self.dims]
         var_dims = [dim for dim in dims if dim in var_out.dims]
         var_out = var_out.transpose(*var_dims)
     

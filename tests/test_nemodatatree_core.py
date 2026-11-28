@@ -180,6 +180,20 @@ class TestCellVolume():
         assert volcello.name == "volcello"
         assert volcello.equals(data)
 
+class TestDivergence():
+    def test_divergence_nested(self, example_nested_nemodatatree):
+        nemo = example_nested_nemodatatree
+        div = nemo.divergence(uv_vars=["uo", "vo"], dom="1")
+        assert isinstance(div, NEMODataArray)
+        assert div.dims == ("time_counter", "k1", "j1", "i1")
+
+class TestCurl():
+    def test_curl_nested(self, example_nested_nemodatatree):
+        nemo = example_nested_nemodatatree
+        curl = nemo.curl(uv_vars=["uo", "vo"], dom="1")
+        assert isinstance(curl, NEMODataArray)
+        assert curl.dims == ("time_counter", "k1", "j1", "i1")
+
 class TestClipGrid():
     @pytest.mark.parametrize("bbox", [[0, 1, 0, 2], (0, 1), "0 1 2 3"])
     def test_bbox_type(self, bbox, example_global_nemodatatree):
@@ -292,6 +306,29 @@ class TestClipDomain():
         assert len(set([nemo_clipped[grid].sizes["i"] for grid in grids])) == 1
         assert len(set([nemo_clipped[grid].sizes["j"] for grid in grids])) == 1
 
+    def test_clip_domain_nested(self, example_nested_nemodatatree):
+        nemo = example_nested_nemodatatree
+        # Child T-points span lon = [-75.8, 18.9], lat = [-37.9, 9.5] => bbox lies inside
+        # child domain & contains T-points i1, j1 = 2, ..., 5:
+        bbox = (-60, 10, -30, 5)
+        nemo_clipped = nemo.clip_domain(dom="1", bbox=bbox)
+        assert isinstance(nemo_clipped, NEMODataTree)
+
+        # Expect all child T-grid coordinates to be within bounding box:
+        assert nemo_clipped["gridT/1_gridT"]["1_glamt"].min() >= bbox[0]
+        assert nemo_clipped["gridT/1_gridT"]["1_glamt"].max() <= bbox[1]
+        assert nemo_clipped["gridT/1_gridT"]["1_gphit"].min() >= bbox[2]
+        assert nemo_clipped["gridT/1_gridT"]["1_gphit"].max() <= bbox[3]
+
+        grids = ["gridT/1_gridT", "gridU/1_gridU", "gridV/1_gridV", "gridW/1_gridW", "gridF/1_gridF"]
+        # Expect clipped child grid to be non-empty & smaller than original child grid:
+        for dim in ["i1", "j1"]:
+            assert all(0 < nemo_clipped[grid].sizes[dim] < nemo[grid].sizes[dim] for grid in grids)
+
+        # Expect clipped grid dims sizes to be consistent across all grids:
+        assert len({nemo_clipped[grid].sizes["i1"] for grid in grids}) == 1
+        assert len({nemo_clipped[grid].sizes["j1"] for grid in grids}) == 1
+
 class TestExtractSection():
     @pytest.mark.parametrize("lon", [[0, 1, 0], "glamt"])
     def test_lon_type(self, lon, example_global_nemodatatree):
@@ -360,6 +397,14 @@ class TestExtractSection():
         # Expected tracer variable:
         assert "thetao_con" in ds_bdy.data_vars
         assert ds_bdy['thetao_con'].dims == ("time_counter", "k", "bdy")
+
+    def test_extract_section_nested(self, example_nested_nemodatatree):
+        nemo = example_nested_nemodatatree
+        ds_sec = nemo.extract_section(
+            lon=np.array([-50, 10]), lat=np.array([-30, 5]), uv_vars=["uo", "vo"], vars=["thetao_con"], dom="1"
+        )
+        assert ds_sec["velocity"].dims == ("time_counter", "k1", "bdy")
+        assert ds_sec["thetao_con"].dims == ("time_counter", "k1", "bdy")
 
 class TestExtractMaskBoundary():
     @pytest.mark.parametrize("mask", [[0, 1, 0], "mask_name"])
@@ -443,6 +488,22 @@ class TestExtractMaskBoundary():
         # Expected tracer variable:
         assert "thetao_con" in ds_bdy.data_vars
         assert ds_bdy['thetao_con'].dims == ("time_counter", "k", "bdy")
+
+    def test_extract_mask_boundary_nested(self, example_nested_nemodatatree):
+        nemo = example_nested_nemodatatree
+        # Define 2x2 square mask at the child domain centre:
+        mask = np.zeros((6, 6), dtype=bool)
+        mask[2:4, 2:4] = True
+        da_mask = xr.DataArray(
+            mask,
+            dims=["j1", "i1"],
+            coords={"j1": nemo["gridT/1_gridT"]["j1"], "i1": nemo["gridT/1_gridT"]["i1"]},
+        )
+        ds_bdy = nemo.extract_mask_boundary(
+            mask=da_mask, uv_vars=["uo", "vo"], vars=["thetao_con"], dom="1"
+        )
+        assert ds_bdy["velocity"].dims == ("time_counter", "k1", "bdy")
+        assert ds_bdy["thetao_con"].dims == ("time_counter", "k1", "bdy")
 
 
 class TestExtractMeridionalSection():
@@ -547,6 +608,15 @@ class TestExtractMeridionalSection():
         assert "thetao_con" in ds_bdy.data_vars
         assert ds_bdy['thetao_con'].dims == ("time_counter", "k", "bdy")
 
+    def test_extract_meridional_section_nested(self, example_nested_nemodatatree):
+        nemo = example_nested_nemodatatree
+        ds_merid = nemo.extract_meridional_section(
+            lon=-20, lat_min=-30, lat_max=5, v_vars=["vo"], scalar_vars=["thetao_con"], dom="1"
+        )
+        assert ds_merid["uo"].dims == ("time_counter", "k1", "bdy")
+        assert ds_merid["thetao_con"].dims == ("time_counter", "k1", "bdy")
+        assert "1_glamb" in ds_merid.coords and "1_gphib" in ds_merid.coords and "1_depthb" in ds_merid.coords
+
 
 class TestExtractZonalSection():
     @pytest.mark.parametrize("lat", [[45], "45.0", np.array([45])])
@@ -649,6 +719,15 @@ class TestExtractZonalSection():
         assert ds_bdy['vo'].dims == ("time_counter", "k", "bdy")
         assert "thetao_con" in ds_bdy.data_vars
         assert ds_bdy['thetao_con'].dims == ("time_counter", "k", "bdy")
+
+    def test_extract_zonal_section_nested(self, example_nested_nemodatatree):
+        nemo = example_nested_nemodatatree
+        ds_zonal = nemo.extract_zonal_section(
+            lat=-10, lon_min=-60, lon_max=10, u_vars=["uo"], scalar_vars=["thetao_con"], dom="1"
+        )
+        assert ds_zonal["vo"].dims == ("time_counter", "k1", "bdy")
+        assert ds_zonal["thetao_con"].dims == ("time_counter", "k1", "bdy")
+        assert "1_glamb" in ds_zonal.coords and "1_gphib" in ds_zonal.coords and "1_depthb" in ds_zonal.coords
 
 
 class TestNEMODataTreeToDomainCfg:
