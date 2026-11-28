@@ -107,7 +107,10 @@ class NEMODataArray:
         self._dom_prefix = dom_prefix
         self._dom_suffix = dom_suffix
         self._grid_suffix = grid_suffix
-        self._nftype = self._tree.attrs.get("nftype", None)
+        if dom == ".":
+            self._nftype = self._tree.attrs.get("nftype", None)
+        else:
+            self._nftype = None
 
         # -- Assign NEMO dimension names -- #
         # Spatial dimensions:
@@ -370,6 +373,11 @@ class NEMODataArray:
                 raise ValueError(
                     f"north fold type (nftype) is not defined for NEMO model grid '{self._grid}'. "
                     "add_halos() is only available for north folding NEMO model domains."
+                )
+            if self._dom != ".":
+                raise ValueError(
+                    f"add_halos() is only available for north folding NEMO parent domain variables. "
+                    f"variable originates from child/grandchild domain '{self._dom}'"
                 )
             for dim in (self.i_name, self.j_name):
                 if dim not in self._da.dims:
