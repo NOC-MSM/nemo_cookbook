@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from nemo_cookbook import NEMODataTree, NEMODataArray
+from nemo_cookbook import NEMODataArray, NEMODataTree
 
 
 class TestNEMODataTreePaths():

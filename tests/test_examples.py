@@ -48,6 +48,8 @@ class TestNEMODataTreeExamples():
         nodes = [entry[0] for entry in list(nemo.subtree_with_keys)]
         for node in ['gridT', 'gridU', 'gridV', 'gridW']:
             assert node in nodes
+            assert "nftype" in nemo[node].attrs
+            assert "iperio" in nemo[node].attrs
             grid_suffix = node[-1].lower()
             for factor in [f"e1{grid_suffix}", f"e2{grid_suffix}", f"e3{grid_suffix}"]:
                 assert factor in nemo[node].data_vars
@@ -67,6 +69,8 @@ class TestNEMODataTreeExamples():
         nodes = [entry[0] for entry in list(nemo.subtree_with_keys)]
         for node in ['gridT', 'gridU', 'gridV', 'gridW']:
             assert node in nodes
+            assert "nftype" in nemo[node].attrs
+            assert "iperio" in nemo[node].attrs
             grid_suffix = node[-1].lower()
             for factor in [f"e1{grid_suffix}", f"e2{grid_suffix}", f"e3{grid_suffix}"]:
                 assert factor in nemo[node].data_vars
@@ -86,6 +90,8 @@ class TestNEMODataTreeExamples():
         nodes = [entry[0] for entry in list(nemo.subtree_with_keys)]
         for node in ['gridT', 'gridU', 'gridV', 'gridF']:
             assert node in nodes
+            assert "nftype" in nemo[node].attrs
+            assert "iperio" in nemo[node].attrs
             grid_suffix = node[-1].lower()
             assert f"e3{grid_suffix}_0" in nemo[node].data_vars
             assert f"h{grid_suffix}_0" in nemo[node].data_vars
@@ -103,6 +109,8 @@ class TestNEMODataTreeExamples():
         nodes = [entry[0] for entry in list(nemo.subtree_with_keys)]
         for node in ['gridT', 'gridU', 'gridV', 'gridF']:
             assert node in nodes
+            assert "nftype" in nemo[node].attrs
+            assert "iperio" in nemo[node].attrs
         # Verify that the domain_cfg variable 'bathy_metry' has been retained:
         assert "bathy_metry" in nemo["gridT"].data_vars
         assert nemo["gridT/bathy_metry"].dims == ("j", "i")
@@ -123,6 +131,8 @@ class TestNEMODataTreeExamples():
                      'gridT/1_gridT/2_gridT', 'gridU/1_gridU/2_gridU', 'gridV/1_gridV/2_gridV', 'gridW/1_gridW/2_gridW'
                      ]:
             assert node in nodes
+            assert "nftype" in nemo[node].attrs
+            assert "iperio" in nemo[node].attrs
             grid_suffix = node[-1].lower()
             for factor in [f"e1{grid_suffix}", f"e2{grid_suffix}", f"e3{grid_suffix}"]:
                 assert factor in nemo[node].data_vars
@@ -161,6 +171,8 @@ class TestNEMODataTreeExamples():
                      'gridT/1_gridT/2_gridT', 'gridU/1_gridU/2_gridU', 'gridV/1_gridV/2_gridV', 'gridW/1_gridW/2_gridW'
                      ]:
             assert node in nodes
+            assert "nftype" in nemo[node].attrs
+            assert "iperio" in nemo[node].attrs
             grid_suffix = node[-1].lower()
             for factor in [f"e1{grid_suffix}", f"e2{grid_suffix}", f"e3{grid_suffix}"]:
                 assert factor in nemo[node].data_vars
@@ -196,6 +208,8 @@ class TestNEMODataTreeExamples():
         nodes = [entry[0] for entry in list(nemo.subtree_with_keys)]
         for node in ['gridT', 'gridU', 'gridV']:
             assert node in nodes
+            assert "nftype" in nemo[node].attrs
+            assert "iperio" in nemo[node].attrs
             grid_suffix = node[-1].lower()
             for factor in [f"e1{grid_suffix}", f"e2{grid_suffix}"]:
                 assert factor in nemo[node].data_vars
