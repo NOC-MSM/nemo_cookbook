@@ -178,6 +178,8 @@ NEMO Cookbook recipes are Jupyter Notebooks available to view statically in our 
 
 - Upper ocean heat content.
 
+- Upper ocean potential energy anomaly.
+
 - Meridional heat & salt transports.
 
 - Surface-forced water mass transformation in potential density coordinates.
