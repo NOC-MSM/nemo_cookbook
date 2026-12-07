@@ -2,8 +2,6 @@ name:  nemo_cookbook_docs
 on:
   push:
     branches: [ main ]
-  pull_request:
-    branches: [ main ]
 
 permissions:
   contents: write
