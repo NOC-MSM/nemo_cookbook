@@ -30,7 +30,7 @@ dependencies = [
   "numbagg>=0.8",
   "numba>=0.62",
   "numpy>=2.3",    # numba 0.62 added support for numpy 2.3
-  "netCDF4<=1.7.3",
+  "netCDF4>=1.7.0",
   "pooch",
   "requests>=2.32.3",
   "scikit-learn>=1.7.1",
