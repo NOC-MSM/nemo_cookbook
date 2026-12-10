@@ -146,7 +146,7 @@ For more details on this model configuration and the available outputs, users ca
 
 ---
 
-The eORCA1 ERA5v1 NPD data are stored in publicly available Icechunk repositories accessible via the NOC [**OceanDataStore**](https://noc-msm.github.io/OceanDataStore/catalog_guide/) library. In this example, we will show how to use to the **OceanDataCatalog** API to remotely access NOC NPD outputs and use the `.from_datasets()` constructor to create a NEMODataTree.
+The eORCA1 ERA5v1 NPD data are stored in publicly available Icechunk repositories accessible via the NOC [**OceanDataStore**](https://noc-msm.github.io/OceanDataStore/catalog_guide/) library. In this example, we will show how to use the **OceanDataCatalog** API to remotely access NOC NPD outputs and use the `.from_datasets()` constructor to create a NEMODataTree.
 
 Users can find more information on how to get started using the **OceanDataCatalog** to search for and access available NEMO model outputs [**here**](https://noc-msm.github.io/OceanDataStore/).
 
@@ -167,7 +167,7 @@ ds_gridT = catalog.open_dataset(id="noc-npd-era5/npd-eorca1-era5v1/T1m",
                                 )
 ```
 
-Next, let's create a `NEMODataTree` from a dictionary of eORCA1 ERA5v1 `xarray.Datasets`, specifying that our global domain is zonally periodic (`iperio=True`) and north folding on T-points (`nftype = "F"`).
+Next, let's create a `NEMODataTree` from a dictionary of eORCA1 ERA5v1 `xarray.Datasets`, specifying that our global domain is zonally periodic (`iperio=True`) and north folding on F-points (`nftype = "F"`).
 
 ```python
 datasets = {"parent": {"domain": ds_domain, "gridT": ds_gridT}}
@@ -184,7 +184,6 @@ Group: /
 │   ...
 │ 
 ├── Group: /gridT
-│   Dimensions:        (time_counter: 240)
 │       Dimensions:        (time_counter: 240, j: 331, i: 360, k: 75)
 │       Coordinates:
 │           time_centered  (time_counter) datetime64[ns] 5kB dask.array<chunksize=(1,), meta=np.ndarray>
@@ -368,13 +367,13 @@ paths = {"parent": {
 
 Next, we need to construct a `nests` dictionary which contains the properties which define each nested domain. These include:
 
-- Unique domain number (mapping properties to entries in our `paths` directory).
+- Unique domain number (mapping properties to entries in our `paths` dictionary).
 - Parent domain (to which unique domain does this belong).
 - Zonal periodicity of child / grandchild domain (`iperio`).
 - Horizontal grid refinement factors (`rx`, `ry`).
 - Start (`imin`, `jmin`) and end (`imax`, `jmax`) grid indices in both directions (**i**, **j**) of the parent grid.
 
-The latter information should be copied directly from the `AGRIF_FixedGrids.in` anicillary file used to define nested domains in NEMO.
+The latter information should be copied directly from the `AGRIF_FixedGrids.in` ancillary file used to define nested domains in NEMO.
 
 ---
 **`Example AGRIF_FixedGrids.in`**
@@ -503,7 +502,7 @@ Group: /
 
 In addition to ocean-only and ocean sea-ice hindcast simulations (prescribing surface atmospheric forcing), NEMO models are also used as the ocean components in many coupled climate models, including the UK Earth System Model (UKESM) developed jointly by the UK Met Office and Natural Environment Research Council (NERC).
 
-Here, we show how to construct a `NEMODataTree` from the 1° global ocean sea-ice component of [**UKESM1-0-LL**](https://doi.org/10.1029/2019MS001739) included in the sixth Coupled Model Intercomparsion Project ([**CMIP6**](https://wcrp-cmip.org/cmip-phases/cmip6/)) using outputs accessible via the [**CEDA Archive**](https://help.ceda.ac.uk/article/4801-cmip6-data).
+Here, we show how to construct a `NEMODataTree` from the 1° global ocean sea-ice component of [**UKESM1-0-LL**](https://doi.org/10.1029/2019MS001739) included in the sixth Coupled Model Intercomparison Project ([**CMIP6**](https://wcrp-cmip.org/cmip-phases/cmip6/)) using outputs accessible via the [**CEDA Archive**](https://help.ceda.ac.uk/article/4801-cmip6-data).
 
 Since CMIP6 outputs are processed and formatted according to the CMIP Community Climate Model Output Rewriter (CMOR) software, we will need to include a few additional pre-processing steps to reformat our NEMO model outputs in order to construct a `NEMODataTree`
 
@@ -517,14 +516,14 @@ ds_domain_cfg = xr.open_dataset("/path/to/MOHC/Ofx/domain_cfg_Ofx_UKESM1.nc")
 time_decoder = xr.coders.CFDatetimeCoder(use_cftime=True)
 
 # Open potential temperature (°C) dataset:
-base_filepath = "/badc/cmip6/data/CMIP6/CMIP/MOHC/UKESM1-0-LL/historical/r4i1p1f2/Omon/thetao/gn/latest"
-ds_ukesm1_gridT = xr.open_mfdataset(f"{base_filepath}/thetao_Omon_UKESM1-0-LL_historical_r4i1p1f2_gn_*.nc",
+base_filepath = "/badc/cmip6/data/CMIP6/CMIP/MOHC/UKESM1-0-LL/historical/r4i1p1f2/Omon"
+ds_ukesm1_gridT = xr.open_mfdataset(f"{base_filepath}/thetao/gn/latest/thetao_Omon_UKESM1-0-LL_historical_r4i1p1f2_gn_*.nc",
                                     data_vars='all',
                                     decode_times=time_decoder
                                    )
 
 # Adding mixed layer depth (m) to dataset:
-ds_ukesm1_gridT['mlotst'] = xr.open_mfdataset(f"{base_filepath}/mlotst_Omon_UKESM1-0-LL_historical_r4i1p1f2_gn_*.nc",
+ds_ukesm1_gridT['mlotst'] = xr.open_mfdataset(f"{base_filepath}/mlotst/gn/latest/mlotst_Omon_UKESM1-0-LL_historical_r4i1p1f2_gn_*.nc",
                                               data_vars='all',
                                               decode_times=time_decoder
                                               )['mlotst']

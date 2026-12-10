@@ -8,7 +8,7 @@
      * Enables users to extract an approximately meridional section at a chosen longitude from a NEMODataTree.
      * Hydrographic section will be located at the constant i-coordinate whose average longitude (following selection between lat_min and lat_max) is closest to the given longitude.
 
-* **Added `concat()` and `merge()` methods of `NEMODataTree ` enabling users to merge variables contained in two or more`NEMODataTrees` or concatenate variables contained in two or more `NEMODataTrees` along a new or existing dimension.**
+* **Added `concat()` and `merge()` methods of `NEMODataTree` enabling users to merge variables contained in two or more `NEMODataTrees` or concatenate variables contained in two or more `NEMODataTrees` along a new or existing dimension.**
 
 * **Added `geoplot()` method of `NEMODataArray` enabling users to plot a 2-dimensional horizontal slice of a variable in  geographical coordinates using Cartopy.**
 
@@ -18,7 +18,7 @@
 
 ### Bug Fixes
 
-* **Fix bug in` interp_to()` when applied to `NEMODataArrays` in nested NEMO model domains**
+* **Fix bug in `interp_to()` when applied to `NEMODataArrays` in nested NEMO model domains**
 
 ### Deprecated
 
@@ -27,7 +27,7 @@
 ### Documentation
 
 * **Refactored User Guide to include separate sections on NEMO fundamentals, data structures and core operations.**
-* **Added new `NEMODataTree` & `NEMODataArray` methods to How To... Guide..**
+* **Added new `NEMODataTree` & `NEMODataArray` methods to How To... Guide.**
 * **Added new pipelines page to document use of NEMO Pipeline for undertaking NEMO Cookbook diagnostics at scale.**
 
 ### Pull Requests
@@ -104,7 +104,7 @@
      * Enables users to open a `NEMODataTree` from an `xarray.DataTree` stored in a hierarchical Zarr store or Icechunk store where each group contains one NEMO model grid node dataset.
      * Definition of `NEMODataTree` grid nodes is now validated to ensure expected coordinates, dimensions, land-sea masks and grid cell scale factors are included.
 
-* **Addition of `to_xesmf()` accessor for`NEMODataArray` enabling users to export a NEMO model variable to an xESMF-compatible `xarray.Dataset`.**
+* **Addition of `to_xesmf()` accessor for `NEMODataArray` enabling users to export a NEMO model variable to an xESMF-compatible `xarray.Dataset`.**
 
 ### New Recipes
 
@@ -115,12 +115,12 @@
 
 ### Breaking Changes
 
-* **`read_mask=True` expects `t/u/v/fmaksutil` 2-dimensional land-sea unique point masks must be included in the input domain_cfg dataset, otherwise use `read_mask=False`**
+* **`read_mask=True` expects `t/u/v/fmaskutil` 2-dimensional land-sea unique point masks to be included in the input domain_cfg dataset, otherwise use `read_mask=False`**
 
 ### Bug Fixes
 
 * **Fix `.extract_mask_boundary()` and `extract.py` to support nested NEMO model domains where coordinates are not `glamb`, `gphib`**
-* **Improved performance of `NEMODataArray` validation and `set_like()` methods.
+* **Improved performance of `NEMODataArray` validation and `sel_like()` methods.**
 
 ### Documentation
 
@@ -203,7 +203,7 @@
 
 * **Introduction of `NEMODataTree` object, including `.from_paths()` and `.from_datasets()` constructors.**
     * `NEMODataTree` methods to calculate model grid cell properties (e.g., `.cell_area()`).
-    * `NEMODataTree` methods to perform grid-aware scalar and vector operations (e.g., `.gradient()`, `.integral()`.
+    * `NEMODataTree` methods to perform grid-aware scalar and vector operations (e.g., `.gradient()`, `.integral()`).
     * `NEMODataTree` methods to calculate grid-aware masked and binned statistics (e.g., `.masked_statistic()`, `.binned_statistic()`)
     * `NEMODataTree` methods to transform model grid coordinates (e.g., `.transform_to()`)
 

@@ -41,11 +41,11 @@ def transform_vertical_coords(
     e3_target : ndarray
         Vertical grid cell thicknesses of the target grid.
 
-    Outputs
+    Returns
     -------
-    var_tout : ndarray
+    var_tout : ndarray[np.float64]
         Variable values remapped to target vertical grid.
-    e3_tout : ndarray
+    e3_tout : ndarray[np.float64]
         Adjusted target grid accounting for partial cells.
     """
 

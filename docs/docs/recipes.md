@@ -10,7 +10,7 @@ There are several ways to explore our available Recipes:
 
 1. Open a static version of the recipe in your browser by selecting **View in Docs**.
 2. Open the recipe in preview mode as a cloud-hosted marimo notebook using **Open in molab**.
-    > You can also fork your Recipes and edit it iteractively in the browser using [**molab**](https://molab.marimo.io/notebooks)!
+    > You can also fork your Recipes and edit it interactively in the browser using [**molab**](https://molab.marimo.io/notebooks)!
 3. Open the recipe as an interactive cloud hosted Jupyter notebook using **Open In Colab**.
     > Note that using [**Google Colab**](https://colab.research.google.com) requires you to pip install nemo_cookbook and its dependencies at the start of your notebook!
 4. Clone the [**NEMO Cookbook**](https://github.com/NOC-MSM/nemo_cookbook) GitHub repository and run the Jupyter notebooks directly from the `recipes/` directory yourself.
@@ -62,7 +62,7 @@ There are several ways to explore our available Recipes:
 
     ---
 
-    Meridional overturning stream function in an arbitrary tracer coordinates.
+    Meridional overturning stream function in arbitrary tracer coordinates.
 
     [:octicons-arrow-right-24: View in Docs](https://noc-msm.github.io/nemo_cookbook/recipe_moc_tracer/)
 
@@ -122,7 +122,7 @@ There are several ways to explore our available Recipes:
 
     ---
 
-    Grid-aware masked statistics using bounding boxes and geographical polyons.
+    Grid-aware masked statistics using bounding boxes and geographical polygons.
 
     [:octicons-arrow-right-24: View in Docs](https://noc-msm.github.io/nemo_cookbook/recipe_masked_stats)
 
@@ -192,7 +192,7 @@ There are several ways to explore our available Recipes:
 
     ---
 
-    Extracting scalar and vector variables along the boundary of the Barent Sea.
+    Extracting scalar and vector variables along the boundary of the Barents Sea.
 
     [:octicons-arrow-right-24: View in Docs](https://noc-msm.github.io/nemo_cookbook/recipe_extract_mask_boundary)
 

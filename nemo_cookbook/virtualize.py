@@ -188,30 +188,30 @@ def create_virtual_dataset_dict(
     loadable_vars: list[str] | None = None,
     ) -> DatasetsDict:
     """
-    Create a paths dictionary containing virtual xarray Datasets
+    Create a datasets dictionary containing virtual xarray Datasets
     representing a collection of NEMO model grids.
 
     Parameters
     ----------
     prefix : str
         Prefix shared by the paths to all NEMO grid files.
-    paths : PathsDict,
+    paths : PathsDict
         Dictionary containing paths to NEMO grid files, structured as:
         {
             'parent': {'domain': 'path/to/domain.nc',
                         'gridT': 'path/to/gridT.nc',
-                        , ... ,
+                        ...,
                         'icemod': 'path/to/icemod.nc',
                         },
             'child': {'1': {'domain': 'path/to/child_domain.nc',
                             'gridT': 'path/to/child_gridT.nc',
-                            , ... ,
+                            ...,
                             'icemod': 'path/to/child_icemod.nc',
                             },
                         },
             'grandchild': {'2': {'domain': 'path/to/grandchild_domain.nc',
                                     'gridT': 'path/to/grandchild_gridT.nc',
-                                    , ...,
+                                    ...,
                                     'icemod': 'path/to/grandchild_icemod.nc',
                                     },
                             }

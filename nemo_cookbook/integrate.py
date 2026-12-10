@@ -43,7 +43,7 @@ def compute_depth_integral(
 
     Returns
     -------
-    result : float
+    result : float | ndarray[np.float64]
         Integral of chosen variable between depth surfaces (z_min, z_max).
     """
     # Mask NaNs from input:

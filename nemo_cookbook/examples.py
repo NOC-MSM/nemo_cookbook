@@ -21,8 +21,8 @@ def _create_pooch_manager() -> pooch.Pooch:
     Create and return a pooch data manager for handling example
     NEMO model output files.
 
-    Returns:
-    --------
+    Returns
+    -------
     pooch.Pooch
         pooch data manager configured for example NEMO model output files.
     """
@@ -40,17 +40,17 @@ def _create_pooch_manager() -> pooch.Pooch:
 
 def get_filepaths(example: str) -> dict[str, str]:
     """
-    Retrieve filepaths for example outputs for a given
-    NEMO model reference configuration.
+    Retrieve filepaths for example datasets available in NEMO Cookbook.
 
-    Parameters:
-    -----------
-    example: str
-        Name of NEMO model reference configuration to retrieve
-        example output filepaths.
+    Parameters
+    ----------
+    example : str
+        Name of example dataset to retrieve filepaths for. Supported options are
+        'AGRIF_DEMO', 'AMM12' (NEMO model reference configurations), and 'IHO'
+        (IHO World Seas v3 ocean basin polygons).
 
-    Returns:
-    --------
+    Returns
+    -------
     dict[str, str]
         Dictionary with keys as filenames and values as output filepaths.
     """
@@ -77,8 +77,8 @@ def _create_pooch_registry() -> None:
     file used by the pooch data manager. It downloads all example data
     files and computes their hashes for integrity checks.
 
-    Returns:
-    --------
+    Returns
+    -------
     None
     """
     # Define NEMO reference configuration output filenames and URLs:

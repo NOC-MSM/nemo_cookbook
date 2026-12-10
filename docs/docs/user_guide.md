@@ -2,16 +2,16 @@
 
 In this User Guide, we introduce the fundamentals of working with NEMO model outputs and provide detailed descriptions and examples of how to leverage NEMO Cookbook in your ocean analysis workflows.
 
-<u> **[Terminology]** <u/>
+<u> **[Terminology]** </u>
 
 [Terminology]: user_guide/terminology.md
 
-<u> **[NEMO Fundamentals]** <u/>
+<u> **[NEMO Fundamentals]** </u>
 
 * **[NEMO Ocean Engine]**
 * **[Curvilinear Coordinate Systems]**
-* **[Discrete Operators]**
 * **[Model Discretisation]**
+* **[Discrete Operators]**
 
 [NEMO Fundamentals]: user_guide/nemo_fundamentals.md
 [NEMO Ocean Engine]: user_guide/nemo_fundamentals.md#nemo-ocean-engine
@@ -19,7 +19,7 @@ In this User Guide, we introduce the fundamentals of working with NEMO model out
 [Model Discretisation]: user_guide/nemo_fundamentals.md#model-discretisation
 [Discrete Operators]: user_guide/nemo_fundamentals.md#discrete-operators
 
-<u> **[Data Structures]** <u/>
+<u> **[Data Structures]** </u>
 
 * **[NEMODataTree]**
 * **[NEMODataArray]**
@@ -28,7 +28,7 @@ In this User Guide, we introduce the fundamentals of working with NEMO model out
 [NEMODataTree]: user_guide/data_structures.md#nemodatatree
 [NEMODataArray]: user_guide/data_structures.md#nemodataarray
 
-<u> **[Core Operations]** <u/>
+<u> **[Core Operations]** </u>
 
 * **[Combining]**
 * **[Indexing]**

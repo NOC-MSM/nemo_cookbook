@@ -15,7 +15,7 @@ from typing import Callable, TypedDict
 
 import xarray as xr
 
-# -- Type Aliases and TypedDict Defintions -- #
+# -- Type Aliases and TypedDict Definitions -- #
 GridPaths = dict[str, str]
 NestedGridPaths = dict[str, GridPaths]
 
@@ -45,14 +45,21 @@ def deprecated(
     """
     Utility function to issue a deprecation warning.
 
-    Parameters:
+    Parameters
+    ----------
     version_since : str
         Version since which the function or class has been deprecated.
     version_removed : str
         Version in which the deprecated function or class will be removed.
-    alternative : str, optional
+    alternative : str | None, optional
         Name of the alternative function or class that should be used instead.
-     """
+        Default is None.
+
+    Returns
+    -------
+    Callable
+        Decorator that emits a deprecation warning when the wrapped callable is invoked.
+    """
     def decorator(func):
         message = (
             f"{func.__qualname__} is deprecated since v{version_since} "

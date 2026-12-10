@@ -10,7 +10,7 @@ NEMO Cookbook extends the familiar xarray data model with grid-aware data struct
 
 Our aim is to provide a collection of recipes implementing the post-processing & analysis functions available in [**CDFTOOLS**](https://github.com/meom-group/CDFTOOLS) alongside new diagnostics (e.g., surface-forced water mass transformation), which are compatible with generalised vertical coordinate systems (e.g., MES).
 
-Each recipe uses the `NEMODataTree` and `NEMODataArray` structures to leverage [**xarray**](https://xarray.dev), [**flox**](https://flox.readthedocs.io/en/latest/) & [**dask**](https://www.dask.org) libraries (think of these are your cooking utensils) to calculate a diagnostic with NEMO ocean model outputs (i.e., the raw ingredients - that's where you come in!).
+Each recipe uses the `NEMODataTree` and `NEMODataArray` structures to leverage [**xarray**](https://xarray.dev), [**flox**](https://flox.readthedocs.io/en/latest/) & [**dask**](https://www.dask.org) libraries (think of these as your cooking utensils) to calculate a diagnostic with NEMO ocean model outputs (i.e., the raw ingredients - that's where you come in!).
 
 ## NEMO Data Structures
 
@@ -61,15 +61,15 @@ This knowledge enables reproducible grid-aware computation. For example, a `NEMO
 
 ## Installation :hammer:
 
-We recommend that users install the latest release of **NEMO Cookbook** into a new virtual environment via GitHub:
+We recommend that users install the latest release of **NEMO Cookbook** into a new virtual environment from PyPI using pip:
 
-```{bash}
+```bash
 pip install nemo_cookbook
 ```
 
 Alternatively, users can install **NEMO Cookbook** (including the latest commits) via GitHub:
 
-```{bash}
+```bash
 pip install git+https://github.com/NOC-MSM/nemo_cookbook.git
 ```
 
@@ -138,10 +138,10 @@ nemo["gridT/tos_con"].mean(dim="time_counter")
 * Calculate meridional ocean heat transport using a constant reference density `rho0` and specific heat capacity of seawater `cp0`...
 
 ```python
-(rho0 * cp0 * nemo["gridT/thetao_con"].transform_to(to='V') * nemo["gridV/vo"]).integral(dim=["i", "k"])
+(rho0 * cp0 * nemo["gridT/thetao_con"].interp_to(to='V') * nemo["gridV/vo"]).integral(dims=["i", "k"])
 ```
 
-* Transform conservative temperature variable `thetao_con` defined on a NEMO model T-point from it's native 75 z*-levels to regularly spaced geopotential levels at 200 m intervals...
+* Transform conservative temperature variable `thetao_con` defined on a NEMO model T-point from its native 75 z*-levels to regularly spaced geopotential levels at 200 m intervals...
 
 ```python
 # Define target vertical grid cell thicknesses:
@@ -164,13 +164,13 @@ The ongoing development of NEMO Cookbook is funded by the following projects:
 
 ### Next Steps...
 
-* To learn more about **NEMO Data Structures**, see the [User Guide] and [How To] pages - this is an especially starting point for new NEMO users!
+* To learn more about **NEMO Data Structures**, see the [User Guide] and [How To] pages - this is an especially good starting point for new NEMO users!
 
-* To get started working with the recipes in the **NEMO Cookbook**, visit the to [Recipes] page.
+* To get started working with the recipes in the **NEMO Cookbook**, visit the [Recipes] page.
 
 * For those looking for more detailed documentation, explore the [API Reference].
 
-* To contribute your own recipes to **NEMO Cookbook**, see the [Contributing] page
+* To contribute your own recipes to **NEMO Cookbook**, see the [Contributing] page.
 
 [User Guide]: user_guide.md
 [Recipes]: recipes.md

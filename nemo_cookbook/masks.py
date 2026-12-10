@@ -25,7 +25,7 @@ def read_dom_mask(
     mask_opensea: xr.DataArray = None,
 ) -> xr.DataArray:
     """
-    Read land/ocean mask arrays at tracer points, horizontal velocity points (u & v) and vorticity points (f) points from domain dataset.
+    Read 3D land/ocean mask arrays at tracer points (t), velocity points (u, v, w) and vorticity points (f) from domain dataset.
 
     Expected dimensions are: (y, x) for 2D arrays and (nav_lev) for 1D vertical level array.
     All dimensions are expected to use zero-based indexing.
@@ -33,7 +33,7 @@ def read_dom_mask(
     Parameters
     ----------
     ka : xr.DataArray
-        1D array of vertical levels indexes (Fortran-based indexing).
+        1D array of vertical level indexes (zero-based indexing).
     ds_domain : xr.Dataset
         NEMO model domain dataset.
     cd_nat : str
@@ -81,7 +81,7 @@ def read_dom_maskutil(
     mask_opensea: xr.DataArray = None,
 ) -> xr.DataArray:
     """
-    Read land/ocean mask arrays at tracer points, horizontal velocity points (u & v) and vorticity points (f) points from domain dataset.
+    Read 2D surface/unique-point (`*maskutil`) land/ocean mask arrays at tracer points (t), velocity points (u, v, w) and vorticity points (f) from domain dataset.
 
     Expected dimensions are: (y, x) for 2D arrays. All dimensions are expected to use zero-based indexing.
 
@@ -134,7 +134,7 @@ def create_dom_mask(
     mask_opensea: xr.DataArray = None,
 ) -> xr.DataArray:
     """
-    Compute land/ocean mask arrays at tracer points, horizontal velocity points (u & v) and vorticity points (f) points.
+    Compute 3D land/ocean mask arrays at tracer points (t), velocity points (u, v, w) and vorticity points (f).
 
     Expected dimensions are: (y, x) for 2D arrays and (nav_lev) for
     1D vertical level array. All dimensions are expected to use
@@ -146,7 +146,7 @@ def create_dom_mask(
     Parameters
     ----------
     ka : xr.DataArray
-        1D array of vertical levels indexes (Fortran-based indexing).
+        1D array of vertical level indexes (zero-based indexing).
     top_level : xr.DataArray
         Top wet level in each grid column.
     bottom_level : xr.DataArray
@@ -369,21 +369,21 @@ def create_polygon_mask(
 
     Parameters
     ----------
-    lon_grid : DataArray
+    lon_grid : xr.DataArray
         Longitudes of NEMO model grid points.
-    lat_grid : DataArray
+    lat_grid : xr.DataArray
         Latitudes of NEMO model grid points.
-    lon_poly : ndarray
+    lon_poly : list | np.ndarray
         Longitudes of polygon.
-    lat_poly : ndarray
+    lat_poly : list | np.ndarray
         Latitudes of polygon.
-    dims : tuple[str]
-        Dimensions of the output mask.
+    dims : tuple[str, str], optional
+        Dimensions of the output mask. Default is ("j", "i").
 
     Returns
     -------
-    mask : DataArray
-        Boolean mask identifying the model grid cells points which are
+    mask : xr.DataArray
+        Boolean mask identifying the model grid cell points which are
         contained (True) within the polygon.
     """
     # -- Validate Inputs -- #
@@ -450,8 +450,14 @@ def get_mask_boundary(mask: xr.DataArray) -> list[list[int]]:
 
     Returns
     -------
-    boundary : list[list[int]]
-        List of boundary coordinates in the format [y, x].
+    i_bdy : list[float]
+        List of i-indexes along the mask boundary.
+    j_bdy : list[float]
+        List of j-indexes along the mask boundary.
+    flux_type : list[str]
+        List of flux types ('U' or 'V') along the mask boundary.
+    flux_dir : list[int]
+        List of flux directions (+1 or -1) along the mask boundary.
     """
     # -- Extract mask boundary -- #
     mask_data = mask.astype("int").values

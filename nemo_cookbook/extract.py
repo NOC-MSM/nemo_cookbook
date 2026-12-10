@@ -92,7 +92,7 @@ def create_boundary_dataset(
     nemo : NEMODataTree
         NEMODataTree storing NEMO model outputs.
     dom : str
-        Prefix of NEMO domain in the DataTree (e.g., '1', '2', '3', etc.).
+        Prefix of NEMO domain in the DataTree (e.g., '.', '1', '2', '3', etc.).
     i_bdy : list
         List of i-indexes along the mask boundary.
     j_bdy : list
@@ -101,6 +101,12 @@ def create_boundary_dataset(
         List of flux types ('U' or 'V') along the mask boundary.
     flux_dir : list
         List of flux directions (+1 or -1) along the mask boundary.
+
+    Returns
+    -------
+    xr.Dataset
+        Dataset containing coordinates (`glamb`, `gphib`, `depthb`, `bdy`) and
+        boundary indexing/flux variables (`i_bdy`, `j_bdy`, `flux_type`, `flux_dir`).
     """
     # -- Get NEMO model grid properties -- #
     dom_prefix, _ = nemo._get_properties(dom=dom)
@@ -241,16 +247,16 @@ def update_boundary_dataset(
     sec_indexes: list[int] | None = None,
 ):
     """
-    Update a mask boundary dataset with geographical coordinates,
-    depths, velocities normal to the boundary and (optionally)
-    scalar variables along a hydrographic section.
+    Update a mask boundary dataset with normal velocities, land-sea mask (`bmask`),
+    grid cell scale factors (`e1b`, `e3b`), and (optionally) interpolated scalar
+    variables along a hydrographic section (after optional subsetting by `sec_indexes`).
 
     Parameters
     ----------
     nemo : NEMODataTree
         NEMODataTree storing NEMO model outputs.
     dom : str
-        Prefix of NEMO domain in the DataTree (e.g., '1', '2', '3', etc.).
+        Prefix of NEMO domain in the DataTree (e.g., '.', '1', '2', '3', etc.).
     ds_bdy : xr.Dataset
         Dataset containing variables and NEMO model coordinates extracted
         along the boundary of a mask.
