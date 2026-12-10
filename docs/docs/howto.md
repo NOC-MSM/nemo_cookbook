@@ -14,7 +14,7 @@ We can create a `NEMODataTree` from a dictionary of paths to local netCDF files 
 paths = {"parent": {
          "domain": "/path/to/domain_cfg.nc",
          "gridT": "path/to/*_gridT.nc",
-         "gridU": "path/to/*_gridV.nc",
+         "gridU": "path/to/*_gridU.nc",
          "gridV": "path/to/*_gridV.nc",
          "gridW": "path/to/*_gridW.nc",
          "icemod": "path/to/*_icemod.nc",
@@ -42,7 +42,7 @@ ds_gridT = xr.open_zarr("https://some_remote_data/MY_MODEL_gridT.zarr")
 
 datasets = {"parent": {"domain": ds_domain, "gridT": ds_gridT}}
 
-nemo = NEMODataTree.from_datasets(datasets=datasets, read_masks=True)
+nemo = NEMODataTree.from_datasets(datasets=datasets, read_mask=True)
 ```
 
 This example would be applicable to the outputs of a regional NEMO model configuration which is neither zonally periodic nor north-folding (by default, `iperio=False` & `nftype=None`).
@@ -73,7 +73,7 @@ To combine `NEMODataTrees` along an existing or new dimension into a larger `NEM
 nemo_concat = nemo.concat([nemo_other], dim="time_counter")
 ```
 
-Note, the `merge()` and `concat()` methods are simply convienence wrappers to `xarray.merge()` and `xarray.concat()` functions, which handle the process of assembling the resulting `xarray.DataTree` object back into a compliant NEMODataTree.
+Note, the `merge()` and `concat()` methods are simply convenience wrappers to `xarray.merge()` and `xarray.concat()` functions, which handle the process of assembling the resulting `xarray.DataTree` object back into a compliant NEMODataTree.
 
 ### Access NEMO Variables
 
@@ -195,7 +195,7 @@ For example, to compute the horizontal area of cells centered on **T** grid poin
 nemo.cell_area(grid="gridT", dim="k")
 ```
 
-Importantly, the `dim` argument represents the dimensional orthogonal to the grid cell area to be computed. For **T** grid points, this results in the following grid cell areas: 
+Importantly, the `dim` argument represents the dimension orthogonal to the grid cell area to be computed. For **T** grid points, this results in the following grid cell areas: 
 
 | `dim`   | Grid Cell Area           |
 | ----------- | ---------------------- |
@@ -215,7 +215,7 @@ nemo.cell_volume(grid="gridV")
 
 ### Plotting a NEMODataArray using Geographical Coordinates
 
-To plot a 2-dimensional slice of a `NEMODataArray` as a Cartopy `GeoQuadMesh` using its longitude & latitude coordinates (i.e., `glam{t/u/v/w}(j, i)` & `gphi{t/u/v/w}(j, i)`), we can use the `.geoplot()` method.
+To plot a 2-dimensional slice of a `NEMODataArray` as a Cartopy `GeoQuadMesh` using its longitude & latitude coordinates (i.e., `glam{t/u/v/w/f}(j, i)` & `gphi{t/u/v/w/f}(j, i)`), we can use the `.geoplot()` method.
 
 For example, to create a geographical plot of sea surface temperature:
 
@@ -241,7 +241,7 @@ For example, to create a geographical plot of sea ice concentration using a Nort
 
 ### Indexing with Geographical Coordinates
 
-To subset variables of a given model grid using their longitude & latitude coordinates (i.e., `glam{t/u/v/w}(j, i)` & `gphi{t/u/v/w}(j, i)`), we can add these geographical variables as indexes using the `.add_geoindex()` method.
+To subset variables of a given model grid using their longitude & latitude coordinates (i.e., `glam{t/u/v/w/f}(j, i)` & `gphi{t/u/v/w/f}(j, i)`), we can add these geographical variables as indexes using the `.add_geoindex()` method.
 
 For example, to enable geographical indexing of the parent **T** grid points & select the values of this dataset nearest to (-30°E, 60°N):
 
@@ -298,10 +298,10 @@ nemo["gridT/tos_con"].derivative(dim="j")
 Alternatively, to compute the derivative of sea surface temperature `tos_con` along a regional subset of a global, zonally periodic domain NEMO model parent domain `i` dimension:
 
 ```python
-nemo["gridT/tos_con"].sel(i=slice(10, 100)).derivative(dim="i", iperio=False)
+nemo["gridT/tos_con"].sel(i=slice(10, 100)).derivative(dim="i")
 ```
 
-Note, using `iperio=False` overrides the zonal periodicity inherited from the NEMO model grid since the selected subset of the global domain is no longer zonally periodic.
+Note, the zonal periodicity inherited from the NEMO model grid is automatically set to `False` since the selected subset of the global domain is no longer zonally periodic.
 
 Both the `.diff()` and `.derivative()` methods provide flexibility on how to handle NaN values using the `fillna` argument. By default, `fillna=False`, meaning that NaN values are not filled with zeros prior to performing finite difference operations. However, in the case of velocity variables this may be inappropriate in the vicinity of coastlines and users may prefer to use `fillna=True` to impose zero-magnitude velocity components along land-sea boundaries prior to calculating derivatives. 
 
@@ -312,7 +312,7 @@ To calculate the vertical derivative of a scalar variable `var` along the `k` di
 For example, to compute the vertical gradient of absolute salinity in our first NEMO model nested child domain:
 
 ```python
-nemo["gridT/so_abs"].derivative(dim="k")
+nemo["gridT/1_gridT/so_abs"].derivative(dim="k1")
 ```
 
 ### Calculate Divergence
@@ -385,17 +385,17 @@ To calculate a grid-aware weighted mean of a variable defined on a NEMO model gr
 For example, to compute the grid cell area-weighted mean sea surface temperature `tos_con` in a NEMO model nested child domain:
 
 ```python
-nemo["gridT/1_gridT/tos_con"].weighted_mean(dims=["i", "j"], skipna=True)
+nemo["gridT/1_gridT/tos_con"].weighted_mean(dims=["i1", "j1"], skipna=True)
 ```
 
-where `dims` represents the dimensions of the NEMO model grid to average over. In this example, `dims=["i", "j"]` is equivalent to computing the mean of variable `tos_con` using the horizontal cell area of **T** grid points (i.e., e1t * e2t) as weights.
+where `dims` represents the dimensions of the NEMO model grid to average over. In this example, `dims=["i1", "j1"]` is equivalent to computing the mean of variable `tos_con` using the horizontal cell area of **T** grid points (i.e., e1t * e2t) as weights.
 
 ### Create Regional Masks using Polygons
 
 To define a regional mask using the geographical coordinates of a closed polygon, we can use the `.mask_with_polygon()` method:
 
 ```python
-nemo.mask_with_polygon(grid="gridT", lon_poly, lat_poly)
+nemo.mask_with_polygon(grid="gridT", lon_poly=lon_poly, lat_poly=lat_poly)
 ```
 
 where `lon_poly` and `lat_poly` are lists or ndarrays containing the longitude and latitude coordinates defining the closed polygon.
@@ -410,11 +410,11 @@ For example, to compute the grid cell area-weighted mean sea surface temperature
 nemo["gridT/1_gridT/tos_con"].masked_statistic(lon_poly,
                                                lat_poly,
                                                statistic="weighted_mean",
-                                               dims=["i", "j"]
+                                               dims=["i1", "j1"]
                                                )
 ```
 
-where `dims` represent the dimensions of the NEMO model grid used for aggregation. In this example, combining `statistic="weighted_mean"` and `dims=["i", "j"]` is equivalent to computing the mean of variable `tos_con` using the horizontal cell area of **T** grid points (i.e., e1t * e2t) as weights.
+where `dims` represent the dimensions of the NEMO model grid used for aggregation. In this example, combining `statistic="weighted_mean"` and `dims=["i1", "j1"]` is equivalent to computing the mean of variable `tos_con` using the horizontal cell area of **T** grid points (i.e., e1t * e2t) as weights.
 
 ### Calculate Binned Statistics
 
@@ -438,7 +438,7 @@ nemo.binned_statistic(grid="gridT",
 
 where `vars` is a list of the names of variables to be binned using the bin edges passed to `bins`, and `values` is the name of the variable over which the `statistic` will be performed once values have been grouped into each bin.
 
-We can use `keep_dims` to specify the dimensions of the `xarray.DataArray` named `values` to retain. In the example above, using `keep_dims="time_counter"` will return the average depths of water in each potential density bin for each time-slice of available NEMO model output.
+We can use `keep_dims` to specify the dimensions of the `xarray.DataArray` named `values` to retain. In the example above, using `keep_dims=["time_counter"]` will return the average depths of water in each potential density bin for each time-slice of available NEMO model output.
 
 ### Interpolate Variable to a Neighbouring Horizontal Grid
 
@@ -462,7 +462,7 @@ nemo['gridV/tauuo'] = nemo["gridU/tauuo"].interp_to(to="V")
 
 To transform a variable defined on a given NEMO model vertical grid to a new vertical grid using conservative interpolation, we can use the `.transform_vertical_grid()` method.
 
-For example, if we wanted to transform the conservative temperature variable `thetao_con` defined in a NEMO model parent domain from it's native 75 unevenly-spaced z-levels to regularly spaced z-levels at 200 m intervals:
+For example, if we wanted to transform the conservative temperature variable `thetao_con` defined in a NEMO model parent domain from its native 75 unevenly-spaced z-levels to regularly spaced z-levels at 200 m intervals:
 
 ```python
 e3t_target = xr.DataArray(np.repeat(200.0, 30), dims=['k_new'])
@@ -470,9 +470,9 @@ e3t_target = xr.DataArray(np.repeat(200.0, 30), dims=['k_new'])
 nemo["gridT/thetao_con"].transform_vertical_grid(e3_new = e3t_target)
 ```
 
-where `e3_new` represents the time-invariant vertical grid cell thicknesses defing the vertical grid onto which the variable `var` will be conservatively interpolated. 
+where `e3_new` represents the time-invariant vertical grid cell thicknesses defining the vertical grid onto which the variable will be conservatively interpolated. 
 
-There are some important points to remember when transforming variables onto new vertical grids with `NEMODataTree`:
+There are some important points to remember when transforming variables onto new vertical grids with `NEMODataArray`:
 
 - New vertical grid cell thicknesses `e3_new` must sum to at least the maximum depth of the original vertical grid cell thicknesses (e.g., e3t).
 
@@ -525,17 +525,17 @@ nemo.extract_meridional_section(lon=-67,
 
 Here, we have also provided the names of the meridional vector variable (`tauvo`) and any scalar variables (`thetao_con` and `so_abs`) to be linearly interpolated onto the **U**-grid.
 
-The resulting `xarray.Dataset` will be defined on the NEMO model **U**-grid at the constant i-coordinate whose average longitude is closest to -67°E and is structured analogously to a NEMO model grid node within a `NEMODataTree` as shown above in the `extract_zonal_section()` example above.
+The resulting `xarray.Dataset` will be defined on the NEMO model **U**-grid at the constant i-coordinate whose average longitude is closest to -67°E and is structured analogously to a NEMO model grid node within a `NEMODataTree` as shown in the `extract_zonal_section()` example above.
 
 ### Extract a Piecewise Section
 
 To extract a piecewise hydrographic section, we can use the `.extract_section()` method.
 
-For example, to extract the Overturning in the Subpolar North Atlantic (OSNAP) array as a continous hydrographic section comprised of connected **U** and **V**-grid cell faces in the NEMO model parent domain:
+For example, to extract the Overturning in the Subpolar North Atlantic (OSNAP) array as a continuous hydrographic section comprised of connected **U** and **V**-grid cell faces in the NEMO model parent domain:
 
 ```python
-nemo.extract_section(lon_section=lon_osnap,
-                     lat_section=lat_osnap,
+nemo.extract_section(lon=lon_osnap,
+                     lat=lat_osnap,
                      uv_vars=["uo", "vo"],
                      vars=["thetao_con"],
                      dom=".",
@@ -546,7 +546,7 @@ where `lon_osnap` and `lat_osnap` are the longitude and latitude coordinates def
 
 Here, we have also provided the names of the zonal (`uo`) and meridional (`vo`) sea water velocity variables, and the scalar variable `thetao_con` to be linearly interpolated onto the **U** and **V**-grid points comprising the section.
 
-The resulting `xarray.Dataset` is structured as outlined above, but also includes a variable `flux_type` which defines the type of vector point the grid cell faces is and `flux_dir` which specifies the sign of each normal velocity component.
+The resulting `xarray.Dataset` is structured as outlined above, but also includes a variable `flux_type` which defines the type of vector point the grid cell face is and `flux_dir` which specifies the sign of each normal velocity component.
 
 The `velocity` variable included in the output `xarray.Dataset` therefore represents a combination of zonal (**U**) and meridional (**V**) velocities to which the appropriate `flux_dir` has **already** been applied.
 
@@ -590,10 +590,10 @@ The resulting `xarray.Dataset` includes the following coordinate variables as ex
 
 * `lon` - longitude of T-grid cell centers .
 * `lat` - latitude of T-grid cell centers.
-* `lon_b` - longitude of T-grid cell corners (lower left F-grid points).
-* `lat_b` - longitude of T-grid cell corners (lower left F-grid points).
+* `lon_b` - longitude of T-grid cell corners (F-grid points).
+* `lat_b` - latitude of T-grid cell corners (F-grid points).
 
-By default, `to_xesmf()` also returns a 2-dimensional land-sea `mask` to support masked regridding to ensure source land grid cells do not contribute to target ocean grid cells. Following ESMF convention, the `mask` varible is defined `ocean = 1` and `land = 0` consistent with NEMO land-sea masks.
+By default, `to_xesmf()` also returns a 2-dimensional land-sea `mask` to support masked regridding to ensure source land grid cells do not contribute to target ocean grid cells. Following ESMF convention, the `mask` variable is defined `ocean = 1` and `land = 0` consistent with NEMO land-sea masks.
 
 Note, the `to_xesmf()` accessor only supports variables defined on scalar **T**-points currently.
 

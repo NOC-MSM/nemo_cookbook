@@ -56,24 +56,25 @@ def interpolate_grid(
     """
     Interpolate variable onto neighbouring NEMO horizontal grid.
 
-    Parameters:
-    -----------
+    Parameters
+    ----------
     da : xr.DataArray
         Variable defined on source grid.
     mask : xr.DataArray
         Mask defined on source grid.
     source_grid : str
-        Source grid type ('T', 'U', 'V', or 'F').
+        Source grid type ('T', 'U', or 'V').
     target_grid : str
-        Target grid type ('T', 'U', 'V', or 'F').
+        Target grid type. Supported (source -> target) pairs are:
+        'T' -> 'U', 'V', 'F'; 'U' -> 'T', 'V'; and 'V' -> 'T', 'U'.
     iperio : bool, optional
         Zonal periodicity of the domain. Default is False.
     ijk_names : dict, optional
-        Names of the i, j, k dimensions of NEMO source grid.
+        Names of the i and j dimensions of NEMO source grid.
         Default is None -> {"i": "i", "j": "j"}.
 
-    Returns:
-    --------
+    Returns
+    -------
     xr.DataArray
         Variable interpolated onto target grid.
     """

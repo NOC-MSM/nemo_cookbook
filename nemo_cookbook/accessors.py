@@ -1,5 +1,5 @@
 """
-accesors.py
+accessors.py
 
 Description:
 This module includes accessor functions to transform core data structures
@@ -26,19 +26,22 @@ def create_xesmf_dataset(
     ) -> xr.Dataset:
     """
     Create an xESMF-compatible dataset from a variable stored in
-    a NEMODataArray.
+    a NEMODataArray defined on a NEMO model T-grid.
 
-    The resulting dataset includes the following expected coordinates:
+    The resulting dataset includes the following coordinates:
     - lon (longitudes of grid cell centers)
     - lat (latitudes of grid cell centers)
     - lon_b (longitudes of grid cell boundaries)
     - lat_b (latitudes of grid cell boundaries)
-    - mask (boolean land-sea mask identifying valid grid cells) [ Optional ]
+
+    And optionally the following data variable:
+    - mask (land-sea mask identifying valid grid cells) [Optional]
 
     Parameters
     ----------
     nda : NEMODataArray
-        NEMODataArray containing the variable to transform to an xESMF-compatible dataset.
+        NEMODataArray (defined on a NEMO T-grid) containing the variable to transform
+        to an xESMF-compatible dataset.
     mask : bool, optional
         Whether to include a 2-dimensional land-sea mask in the output dataset.
         Default is True.
@@ -48,7 +51,7 @@ def create_xesmf_dataset(
     xr.Dataset
         Dataset containing variable and associated geographical coordinates
         formatted for use with xESMF.
-     """
+    """
     # Define xarray.Dataset from NEMODataArray:
     ds = nda.to_dataset()
 

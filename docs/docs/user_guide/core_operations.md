@@ -6,7 +6,7 @@ Here, we provide an introduction to the core operations that can be performed us
 
 ## **Overview**
 
-In addition to being simply a container for a NEMO output variables, NEMODataTrees and NEMODataArrays facilitate grid-aware computation via the following operations: 
+In addition to being simply a container for NEMO output variables, NEMODataTrees and NEMODataArrays facilitate grid-aware computation via the following operations: 
 
 - **Combining** :material-arrow-right: `.merge()`, `.concat()`.
 
@@ -20,7 +20,7 @@ In addition to being simply a container for a NEMO output variables, NEMODataTre
 
 - **Grid Operators** :material-arrow-right: `.diff()`, `.derivative()`, `.integral()`, `.depth_integral()`, `.divergence()`, `.curl()`.
 
-- **Statistics:** :material-arrow-right: `.weighted_mean()`, `.masked_statistic()`, `binned_statistic()`.
+- **Statistics:** :material-arrow-right: `.weighted_mean()`, `.masked_statistic()`, `.binned_statistic()`.
 
 - **Grid Transformations:** :material-arrow-right: `.interp_to()`, `.transform_vertical_grid()`.
 
@@ -30,7 +30,7 @@ In addition to being simply a container for a NEMO output variables, NEMODataTre
 
 NEMODataArray supports all standard `xarray.DataArray` operations by design. Why reinvent the wheel, right?
 
-To achieve this, NEMODataArray will perform the operations on the underlying `xarray.DataArray` before attempting to return the result as an NEMODataArray whenever possible. Otherwise, the default return type of the operation is returned.
+To achieve this, NEMODataArray will perform the operations on the underlying `xarray.DataArray` before attempting to return the result as a NEMODataArray whenever possible. Otherwise, the default return type of the operation is returned.
 
 ``` py
 nemo["gridT/tos_con"].chunk({"i": 50})
@@ -58,12 +58,12 @@ Coordinates:
 One of the most valuable features of a NEMODataArray is its native support for method-chaining, enabling us to build complex diagnostics, including:
 
 ``` py
-nemo["gridT/thetao_con"].apply_mask(mask=my_mask).weighted_mean(dims=["i", "j"], skipna=True).plot()
+nemo["gridT/tos_con"].apply_mask(mask=my_mask).weighted_mean(dims=["i", "j"], skipna=True).plot()
 ```
 
 where we apply `my_mask` to the global sea surface temperature field, calculate the horizontal grid cell area-weighted mean, and plot the resulting time-series in a single line of code.
 
-Support for method-chaining also includes indexing operations, such as `.sel()`, `.isel()` and .`sel_like()`, and reduction operations, such as `.mean()`, `.min()` and `.max()`, which will modify the shape of the NEMODataArray.
+Support for method-chaining also includes indexing operations, such as `.sel()`, `.isel()` and `.sel_like()`, and reduction operations, such as `.mean()`, `.min()` and `.max()`, which will modify the shape of the NEMODataArray.
 
 ## **Combining**
 
@@ -83,7 +83,7 @@ Note, we can also pass additional keyword arguments to `xarray.merge()` alongsid
 
 To combine NEMODataTree objects along an existing or new dimension into a larger object, we can use the `concat()` method, which takes a list of NEMODataTree objects and a dimension name or `xarray.DataArray` defining the dimension along which to concatenate variables.
 
-For example, to concantenate two NEMODataTree objects `nemo` and `nemo_other` along the existing `time_counter` dimension:
+For example, to concatenate two NEMODataTree objects `nemo` and `nemo_other` along the existing `time_counter` dimension:
 
 ``` py
 nemo_concat = nemo.concat([nemo_other], dim="time_counter")
@@ -91,7 +91,7 @@ nemo_concat = nemo.concat([nemo_other], dim="time_counter")
 
 The above example works well when the two NEMODataTrees represent different periods of a time-series, but we can also use `concat()` to concatenate multiple NEMODataTrees representing ensemble members of the same simulations along a new dimension.
 
-First we will define a new dimensions which identifies ensemble members by a unique integer, and then pass the resulting dimension `xarray.DataArray` to the `concat()` method:
+First we will define a new dimension which identifies ensemble members by a unique integer, and then pass the resulting dimension `xarray.DataArray` to the `concat()` method:
 
 ``` py
 ens = xr.DataArray(data=[1,2],
@@ -102,13 +102,13 @@ ens = xr.DataArray(data=[1,2],
 nemo_concat = nemo.concat([nemo_other], dim=ens)
 ```
 
-Both the `merge()` and `concat()` methods are simply convienence wrappers to `xarray.merge()` and `xarray.concat()` functions, which handle the process of assembling the resulting `xarray.DataTree` object back into a compliant NEMODataTree.
+Both the `merge()` and `concat()` methods are simply convenience wrappers to `xarray.merge()` and `xarray.concat()` functions, which handle the process of assembling the resulting `xarray.DataTree` object back into a compliant NEMODataTree.
 
 ## **Indexing**
 
 The most basic way to access elements of a NEMODataArray is to use positional indexing (i.e., `nda[0, :, :]`) to return a subsetted NEMODataArray.
 
-We can also index a NEMODataArray by integer indices using the `isel()` method (e.g., `nda.isel(time_counter=0)`) or by coordinate labels using the `sel()` method (e.g., nda.sel(time_counter="2025-01")).
+We can also index a NEMODataArray by integer indices using the `isel()` method (e.g., `nda.isel(time_counter=0)`) or by coordinate labels using the `sel()` method (e.g., `nda.sel(time_counter="2025-01")`).
 
 In addition to the more familiar `sel()` and `isel()` label based selection methods above, NEMODataArray includes a `sel_like()` method to index a NEMODataArray according to the dimension index labels of another NEMODataArray or xarray.DataArray.
 
@@ -120,7 +120,7 @@ nda = nemo["gridT/so_abs"].sel(time_counter=slice('2000-01', '2025-01'), k=1)
 nemo["gridT/thetao_con"].sel_like(nda)
 ```
 
-We can also index variables defined on a given grid using their longitude & latitude coordinates (i.e., `glam{t/u/v/w}(j, i)` & `gphi{t/u/v/w}(j, i)`).
+We can also index variables defined on a given grid using their longitude & latitude coordinates (i.e., `glam{t/u/v/w/f}(j, i)` & `gphi{t/u/v/w/f}(j, i)`).
 
 To do this, we must first add these geographical variables as indexes using the `add_geoindex()` method of the NEMODataTree. For example, let's enable geographical indexing of the global parent domain **T**-points:
 
@@ -182,7 +182,7 @@ One of the most common masking operations is to apply the land-sea mask to a var
 nemo["gridT/thetao_con"].masked
 ```
 
-Importantly, the `.masked` property can also be used with a subset of the original NEMODataArray as the internally the appropriate `mask` variable is aligned to match our NEMODataArray using `sel_like()` prior to masking.
+Importantly, the `.masked` property can also be used with a subset of the original NEMODataArray as internally the appropriate `mask` variable is aligned to match our NEMODataArray using `sel_like()` prior to masking.
 
 To apply a custom mask to a given NEMODataArray variable, we can use the `apply_mask()` method. For example, let's mask the absolute salinity variable `so_abs` using a custom boolean mask `my_mask`: 
 
@@ -263,14 +263,14 @@ nemo["gridT/tos_con"].derivative(dim="j")
 Alternatively, we can compute the derivative of the sea surface temperature variable `tos_con` along a regional subset of a global, zonally periodic domain NEMO model parent domain `i` dimension:
 
 ``` py
-nemo["gridT/tos_con"].sel(i=slice(10, 100)).derivative(dim="i", iperio=False)
+nemo["gridT/tos_con"].sel(i=slice(10, 100)).derivative(dim="i")
 ```
 
-Note, in the above example, `iperio` is set to `False` overriding the zonal periodicity inherited from the NEMO model grid since the selected subset of the global domain is no longer zonally periodic.
+Note, in the above example, the zonal periodicity inherited from the NEMO model grid is automatically set to `False` since the selected subset of the global domain is no longer zonally periodic.
 
 Finally, we can calculate the vertical derivative of the absolute salinity variable `so_abs` along the `k` dimension of a given NEMO model grid:
 
-$$\nabla q\ .\ k = \frac{1}{e_{3}} \delta_{k + 1/2}[q]$$
+$$\nabla q\ .\ k = -\frac{1}{e_{3w}} \delta_{k + 1/2}[q]$$
 
 ``` py
 nemo["gridT/so_abs"].derivative(dim="k")
@@ -322,10 +322,10 @@ We can use the `NEMODataArray.weighted_mean()` method to calculate a grid-aware 
 For example, to compute the grid cell area-weighted mean of the sea surface temperature variable `tos_con` in a NEMO model nested child domain:
 
 ``` py
-nemo["gridT/1_gridT/tos_con"].weighted_mean(dims=["i", "j"], skipna=True)
+nemo["gridT/1_gridT/tos_con"].weighted_mean(dims=["i1", "j1"], skipna=True)
 ```
 
-where `dims` represents the dimensions of the NEMO model grid to average over. Here, `dims=["i", "j"]` is equivalent to computing the mean of variable `tos_con` using the horizontal cell area of **T**-points (i.e., `e1t * e2t`) as weights.
+where `dims` represents the dimensions of the NEMO model grid to average over. Here, `dims=["i1", "j1"]` is equivalent to computing the mean of variable `tos_con` using the horizontal cell area of **T**-points (i.e., `e1t * e2t`) as weights.
 
 **Masked Statistics**
 
@@ -337,11 +337,11 @@ For example, to compute the grid cell area-weighted mean sea surface temperature
 nemo["gridT/1_gridT/tos_con"].masked_statistic(lon_poly,
                                                lat_poly,
                                                statistic="weighted_mean",
-                                               dims=["i", "j"]
+                                               dims=["i1", "j1"]
                                                )
 ```
 
-where `dims` represent the dimensions of the NEMO model grid used for aggregation. Here, combining `statistic="weighted_mean"` and `dims=["i", "j"]` is equivalent to computing the mean of variable `tos_con` using the horizontal cell area of **T**-points as weights.
+where `dims` represent the dimensions of the NEMO model grid used for aggregation. Here, combining `statistic="weighted_mean"` and `dims=["i1", "j1"]` is equivalent to computing the mean of variable `tos_con` using the horizontal cell area of **T**-points as weights.
 
 **Binned Statistics**
 
@@ -349,7 +349,7 @@ We can also calculate aggregated statistics of a variable binned according to th
 
 This is a generalisation of a histogram function, enabling the computation of the `sum`, `mean`, `median`, or other statistics of the values assigned to each bin.
 
-For example, let's compute the total sea water volume contained each isopycnal layer in discrete potential density (`sigma0`) coordinates:
+For example, let's compute the total sea water volume contained in each isopycnal layer in discrete potential density (`sigma0`) coordinates:
 
 ``` py
 sigma0_bins = np.arange(22, 29.05, 0.05)
@@ -395,7 +395,7 @@ nemo['gridV/tauuo'] = nemo["gridU/tauuo"].interp_to(to="V")
 
 We can use the `NEMODataArray.transform_vertical_grid()` method to transform a variable defined on a given NEMO model vertical grid to a new vertical grid using conservative interpolation.
 
-For example, let's transform the conservative temperature variable `thetao_con` defined in a NEMO model parent domain from it's native 75 unevenly-spaced z-levels to regularly spaced z-levels at 200 m intervals:
+For example, let's transform the conservative temperature variable `thetao_con` defined in a NEMO model parent domain from its native 75 unevenly-spaced z-levels to regularly spaced z-levels at 200 m intervals:
 
 ```python
 e3t_target = xr.DataArray(np.repeat(200.0, 30), dims=['k_new'])
@@ -403,9 +403,9 @@ e3t_target = xr.DataArray(np.repeat(200.0, 30), dims=['k_new'])
 nemo["gridT/thetao_con"].transform_vertical_grid(e3_new = e3t_target)
 ```
 
-where `e3_new` represents the time-invariant vertical grid cell thicknesses defing the vertical grid onto which the variable `var` will be conservatively interpolated. 
+where `e3_new` represents the time-invariant vertical grid cell thicknesses defining the vertical grid onto which the variable will be conservatively interpolated. 
 
-There are some important points to remember when transforming variables onto new vertical grids with `NEMODataTree`:
+There are some important points to remember when transforming variables onto new vertical grids with `NEMODataArray`:
 
 - New vertical grid cell thicknesses `e3_new` must sum to at least the maximum depth of the original vertical grid cell thicknesses (e.g., e3t).
 
@@ -431,7 +431,7 @@ Note that this will return a `xarray.plot.pcolormesh()` of the time-mean sea sur
 
 **Plotting in Geographical Coordinates**
 
-To plot a 2-dimensional slice of a variable as a Cartopy `GeoQuadMesh` using its longitude & latitude coordinates (i.e., `glam{t/u/v/w}(j, i)` & `gphi{t/u/v/w}(j, i)`), we can use the `NEMODataArray.geoplot()` method.
+To plot a 2-dimensional slice of a variable as a Cartopy `GeoQuadMesh` using its longitude & latitude coordinates (i.e., `glam{t/u/v/w/f}(j, i)` & `gphi{t/u/v/w/f}(j, i)`), we can use the `NEMODataArray.geoplot()` method.
 
 For example, to create a simple geographical plot of sea surface temperature variable `tos_con`:
 

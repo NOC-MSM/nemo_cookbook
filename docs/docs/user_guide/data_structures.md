@@ -12,7 +12,7 @@ Here, we provide an introduction to the `NEMODataTree` and `NEMODataArray` objec
 
 ### **What is a DataTree?** :fontawesome-solid-folder-tree:
 
-Ocean model simulations produce large collections of datasets, including physics, biogeochemistry, and sea ice diagnostics, which are defined on different grids. Moreover, ocean models configuration often include nested domains, where datasets of model diagnostics are produced for each of the parent, child and grandchild domains.
+Ocean model simulations produce large collections of datasets, including physics, biogeochemistry, and sea ice diagnostics, which are defined on different grids. Moreover, ocean model configurations often include nested domains, where datasets of model diagnostics are produced for each of the parent, child and grandchild domains.
 
 Organising these gridded datasets into a single, interpretable data structure has traditionally been a major challenge for researchers when developing their data analysis workflows.
 
@@ -50,7 +50,7 @@ In summary, an `xarray.DataTree` can help ocean modellers organise complex outpu
 
 Although some experienced researchers will be familiar with the typical output format of NEMO model simulations, we provide a brief summary below for new users.
 
-NEMO model simulations write instantanous or time-averaged diagnostics to output files in NetCDF4 format using an external I/O
+NEMO model simulations write instantaneous or time-averaged diagnostics to output files in NetCDF4 format using an external I/O
 library and server named [XIOS](https://gitlab.in2p3.fr/ipsl/projets/xios-projects/xios).
 
 Typically, separate NetCDF files are produced at each time-averaging interval (e.g., monthly) for groups of variables located at the same type of grid points. This results in the following types of NetCDF files:
@@ -115,9 +115,9 @@ This is because domain variables are assigned to their respective grid nodes dur
 
 **Dimensions & Coordinates**
 
-During NEMODataTree construction, these coordinate dimensions are transformed into the NEMO model grid indices (**i**, **j**, **k**) according to the Table included in the **NEMO Model Grid** section above. This has two important implications:
+During NEMODataTree construction, these coordinate dimensions are transformed into the NEMO model grid indices (**i**, **j**, **k**) according to the Table included in the [**Model Discretisation**](nemo_fundamentals.md#model-discretisation) section. This has two important implications:
 
-1. The `xarray.Datasets` stored in each grid node share the same coordinate dimension names (`i`, `j`, `k`), but are staggered according to where variables are position on the NEMO model grid.
+1. The `xarray.Datasets` stored in each grid node share the same coordinate dimension names (`i`, `j`, `k`), but are staggered according to where variables are positioned on the NEMO model grid.
 
 2. All grid indices use Fortran (1-based) indexing consistent with their definition in the original NEMO model code.
 
@@ -158,7 +158,7 @@ Nested child / grandchild domain variables are also assigned to their respective
 
 To ensure that the dimensions of nested child / grandchild domains are distinct from their parent, a prefix is added to all grid indices and associated geographical coordinate variables.
 
-The prefix corresponds to the unique domain number used to identify each child and grandchild domain during the construction the `NEMODataTree`. Hence, in the example above, the child grid node `1_gridT` will have NEMO model grid indices (`i1`, `j1`, `k1`) and associated coordinates `1_glamt(j1, i1)`, `1_gphit(j1, i1)` etc.
+The prefix corresponds to the unique domain number used to identify each child and grandchild domain during the construction of the `NEMODataTree`. Hence, in the example above, the child grid node `1_gridT` will have NEMO model grid indices (`i1`, `j1`, `k1`) and associated coordinates `1_glamt(j1, i1)`, `1_gphit(j1, i1)` etc.
 
 ### Creating a NEMODataTree
 
@@ -169,7 +169,7 @@ We can create a NEMODataTree from a dictionary of paths to local NetCDF files us
 The `from_paths()` constructor takes:
 
 * `paths`: A dictionary of paths to NEMO output NetCDF files.
-* `nests`: An optional dictionary describinng the properties of nested domains.
+* `nests`: An optional dictionary describing the properties of nested domains.
 * `name`: Name of the NEMODataTree.
 * `iperio`: Zonal periodicity of the parent domain.
 * `nftype`: Type of north fold lateral boundary condition implemented.
@@ -180,7 +180,7 @@ Let's define a NEMODataTree for a global parent domain, which is zonally periodi
 paths = {"parent": {
          "domain": "/path/to/domain_cfg.nc",
          "gridT": "path/to/*_gridT.nc",
-         "gridU": "path/to/*_gridV.nc",
+         "gridU": "path/to/*_gridU.nc",
          "gridV": "path/to/*_gridV.nc",
          "gridW": "path/to/*_gridW.nc",
          "icemod": "path/to/*_icemod.nc",
@@ -200,7 +200,7 @@ The following core dimensions are expected to be found in the input NetCDF files
 
 It is also possible to specify the path to a grid NetCDF file (e.g., `*_gridT.nc`) including only 3-dimensional variables, in which case, the expected core dimensions are: (`time_counter`, `y`, `x`).
 
-If the domain_cfg file includes all of the required 2 and 3-dimensonal land-sea mask variables, we should use `read_masks=True` to read these variables rather than compute them during NEMODataTree creation. By default, land-sea masks are computed from the `top_level` and `bottom_level` variables in the domain_cfg file (accounting for the north folding lateral boundary condition `nftype`). When only a partial complete domain_cfg file is available, using `read_mask=True` will attempt to read each mask variable before computing them if not found in the domain_cfg file.
+If the domain_cfg file includes all of the required 2 and 3-dimensional land-sea mask variables, we should use `read_mask=True` to read these variables rather than compute them during NEMODataTree creation. By default, land-sea masks are computed from the `top_level` and `bottom_level` variables in the domain_cfg file (accounting for the north folding lateral boundary condition `nftype`). When only a partially complete domain_cfg file is available, using `read_mask=True` will attempt to read each mask variable before computing them if not found in the domain_cfg file.
 
 A recommended pattern is to create a NEMODataTree once using `read_mask=False` if you are missing land-sea mask variables before adding these variables to your domain_cfg and writing this to a new `domain_cfg_mesh_mask.nc` file. The path to the resulting file can then be specified in the `paths` dictionary alongside `read_mask=True` to avoid recomputing land-sea mask variables repeatedly. 
 
@@ -218,6 +218,12 @@ nemo = NEMODataTree.from_paths(paths=paths, iperio=True, nftype="T", vco="3d")
 
 By default, a NEMODataTree is constructed using 1-dimensional vertical reference variables (e.g., `deptht(k)`), which are populated using the `gdept_1d` and `gdepw_1d` variables in the domain_cfg file. When the aforementioned vertical reference variables are not found in the domain_cfg file, the 1-dimensional depth variables (e.g., `deptht`) are retained from the grid NetCDF files.
 
+We can also include additional keyword arguments to pass onto `xarray.open_dataset` or `xr.open_mfdataset` when opening grid NetCDF files (e.g., `*_gridT.nc`):
+
+``` py
+nemo = NEMODataTree.from_paths(paths=paths, iperio=True, nftype="T", engine="netcdf4")
+```
+
 We can also include the vertical reference 
 
 **Summary**
@@ -228,7 +234,7 @@ Below we summarise the internal steps taken to define a NEMODataTree from a coll
 
     1. For each type of NetCDF output, open all available files as a single `xarray.Dataset` using either `xarray.open_dataset()` (single path) or `xarray.open_mfdataset()` (multiple paths).
 
-    2. Add domain variables stored in the **domain_cfg.nc** file to the each grid dataset (e.g., `e1t`, `e2t` are added to `gridT`).
+    2. Add domain variables stored in the **domain_cfg.nc** file to each grid dataset (e.g., `e1t`, `e2t` are added to `gridT`).
 
     3. Read or compute land-sea masks for each grid type (e.g., `tmask` is added to `gridT`).
 
@@ -245,12 +251,12 @@ We can also create a NEMODataTree from a dictionary of `xarray.Datasets` using t
 The `from_datasets()` constructor takes:
 
 * `datasets`: A dictionary of `xarray.Datasets` containing NEMO outputs.
-* `nests`: An optional dictionary describinng the properties of nested domains.
+* `nests`: An optional dictionary describing the properties of nested domains.
 * `name`: Name of the NEMODataTree.
 * `iperio`: Zonal periodicity of the parent domain.
 * `nftype`: Type of north fold lateral boundary condition implemented.
 
-Let's define a NEMODataTree for a nested NEMO configuration including a global parent domain, which is zonally periodic (`iperio=True`) and north-folding on **T**-points (`nftype="T"`), and two succesively nested regional domains.
+Let's define a NEMODataTree for a nested NEMO configuration including a global parent domain, which is zonally periodic (`iperio=True`) and north-folding on **T**-points (`nftype="T"`), and two successively nested regional domains.
 
 We'll start by defining the `datasets` dictionary for the global `parent` domain and its `child` and `grandchild` domains. Note, when we define `child` and `grandchild` domains, we must also specify a unique domain number, given that we could include further child or grandchild nests.
 
@@ -275,13 +281,13 @@ The following core dimensions are expected in the `xarray.Datasets` included in 
 
 Next, we need to define a `nests` dictionary which contains the properties which define each nested domain. These include:
 
-- Unique domain number (mapping properties to entries in our `paths` directory).
+- Unique domain number (mapping properties to entries in our `datasets` dictionary).
 - Parent domain (to which unique domain does this belong).
 - Zonal periodicity of child / grandchild domain (`iperio`).
 - Horizontal grid refinement factors (`rx`, `ry`).
 - Start (`imin`, `jmin`) and end (`imax`, `jmax`) grid indices in both directions (**i**, **j**) of the parent grid.
 
-The latter information should be copied directly from the `AGRIF_FixedGrids.in` anicillary file used to define nested domains in NEMO.
+The latter information should be copied directly from the `AGRIF_FixedGrids.in` ancillary file used to define nested domains in NEMO.
 
 ***
 `Example AGRIF_FixedGrids.in`
@@ -332,13 +338,7 @@ nemo = NEMODataTree.from_datasets(datasets=datasets,
                                   )
 ```
 
-We can also include additional keyword arguments to pass onto `xarray.open_dataset` or `xr.open_mfdataset` when opening grid NetCDF files (e.g., `*_gridT.nc`):
-
-``` py
-nemo = NEMODataTree.from_datasets(datasets=datasets, nests=nests, iperio=True, nftype="T", engine="netcdf4")
-```
-
-All nested `child` and `grandchild` domains are clipped to remove ghost grid points along the boundaries according to the value of the `nbghost_child` keyword argument during NEMODataTree creation. By default, `nbghost_child=4` following the NEMO User Guide, meaning four grid points will be removed from the each of the northern, southern, eastern and western boundaries of each `child` or `grandchild` domain. Alternatively, the entire child domain, including ghost points, can be retained by passing `nbghost_child=None`.
+All nested `child` and `grandchild` domains are clipped to remove ghost grid points along the boundaries according to the value of the `nbghost_child` keyword argument during NEMODataTree creation. By default, `nbghost_child=4` following the NEMO User Guide, meaning four grid points will be removed from each of the northern, southern, eastern and western boundaries of each `child` or `grandchild` domain. Alternatively, the entire child domain, including ghost points, can be retained by passing `nbghost_child=None`.
 
 **Summary**
 
@@ -347,7 +347,7 @@ Below we summarise the internal steps taken to define a nested NEMODataTree from
 !!! example "Steps to Define a Nested NEMODataTree"
     1. For each grid type, validate the dimensions and coordinates of all input `xarray.Datasets`.
 
-    2. Add domain variables stored in the **domain_cfg** dataset to the each grid dataset (e.g., `e1t`, `e2t` are added to `gridT`).
+    2. Add domain variables stored in the **domain_cfg** dataset to each grid dataset (e.g., `e1t`, `e2t` are added to `gridT`).
 
     3. Read or compute masks for each grid type (e.g., `tmask` is added to `gridT`).
 
@@ -363,7 +363,7 @@ Below we summarise the internal steps taken to define a nested NEMODataTree from
 
 Like all familiar xarray data structures, NEMODataTree implements a Python mapping interface, with values given by `DataTree` objects corresponding to the grid nodes of a NEMO ocean mesh.
 
-To see all of the grid nodes in a our NEMODataTree, we can use the `groups` property:
+To see all of the grid nodes in our NEMODataTree, we can use the `groups` property:
 
 ``` py
 nemo.groups
@@ -375,7 +375,7 @@ nemo.groups
 
 In this case, the resulting tuple includes the standard grid nodes for a global parent domain and `'/'` which corresponds to the root node of our NEMODataTree.
 
-We can access the nodes in an NEMODataTree as an `xarray.DataTree` using dictionary-like syntax:
+We can access the nodes in a NEMODataTree as an `xarray.DataTree` using dictionary-like syntax:
 
 ``` py
 nemo["gridT"]
@@ -495,7 +495,7 @@ returns a dictionary of NEMODataArrays with generic keys (`"e1", "e2", "e3"`).
 }
 ```
 
-Note, when we access the `metrics` property using only a subset of the original NEMODataArray (i.e., following use of `isel()` or 'sel()`), the resulting scale factors are similarly subset to ensure alignment with the variable.
+Note, when we access the `metrics` property using only a subset of the original NEMODataArray (i.e., following use of `isel()` or `sel()`), the resulting scale factors are similarly subset to ensure alignment with the variable.
 
 Similarly, when we access the `mask` property for a 4-dimensional variable with dimensions (`time_counter, k, j, i`), the full 3-dimensional land-sea mask will be returned (e.g., `tmask` for a variable defined on **T**-points). However, if we subset this NEMODataArray to select data at a single `k`-index (i.e., `sel(k=1)`) and then access the `mask` property, the 2-dimensional unique point land-sea mask will be returned (e.g., `tmaskutil` for a variable defined on **T**-points).
 
@@ -504,6 +504,5 @@ nemo["gridT/thetao_con"].sel(k=1).mask
 ```
 
 ```
-<NEMODataTree  'Example NEMODataTree' (Domain: '.', Grid: 'gridT', Grid Type: 'T')>
-<xarray.DataArray 'tmaskutil' (j: 10, i: 10)>,
+<xarray.DataArray 'tmaskutil' (j: 10, i: 10)>
 ```

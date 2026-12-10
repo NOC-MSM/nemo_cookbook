@@ -4,7 +4,6 @@
 
 <p align="left">
 <strong>Reproducible analysis of NEMO ocean general circulation model outputs using xarray.</strong>
-</a>
 <br />
 <br />
 <a href="https://noc-msm.github.io/nemo_cookbook/"> <strong>Documentation</strong></a>
@@ -24,7 +23,7 @@ NEMO Cookbook extends the familiar xarray data model with grid-aware data struct
 
 Our aim is to provide a collection of recipes implementing the post-processing & analysis functions available in [**CDFTOOLS**](https://github.com/meom-group/CDFTOOLS) alongside new diagnostics (e.g., surface-forced water mass transformation), which are compatible with generalised vertical coordinate systems (e.g., MES).
 
-Each recipe uses the `NEMODataTree` and `NEMODataArray` structures to leverage [**xarray**](https://xarray.dev), [**flox**](https://flox.readthedocs.io/en/latest/) & [**dask**](https://www.dask.org) libraries (think of these are your cooking utensils) to calculate a diagnostic with NEMO ocean model outputs (i.e., the raw ingredients - that's where you come in!).
+Each recipe uses the `NEMODataTree` and `NEMODataArray` structures to leverage [**xarray**](https://xarray.dev), [**flox**](https://flox.readthedocs.io/en/latest/) & [**dask**](https://www.dask.org) libraries (think of these as your cooking utensils) to calculate a diagnostic with NEMO ocean model outputs (i.e., the raw ingredients - that's where you come in!).
 
 ## **NEMO Data Structures**
 
@@ -78,23 +77,23 @@ This knowledge enables reproducible grid-aware computation. For example, a `NEMO
 
 Users are recommended to install the latest release of **NEMO Cookbook** into a new virtual environment using pip:
 
-```{bash}
+```bash
 pip install nemo_cookbook
 ```
 
 Alternatively, users can install **NEMO Cookbook** (including the latest commits) via GitHub:
 
-```{bash}
+```bash
 pip install git+https://github.com/NOC-MSM/nemo_cookbook.git
 ```
 
 Users and contributors can also clone the latest version of the **NEMO Cookbook** repository using Git:
-```{bash}
+```bash
 git clone git@github.com:NOC-MSM/nemo_cookbook.git
 ```
 
 Then, install the dependencies in a new conda virtual environment and pip install **NEMO Cookbook** in editable mode:
-```{bash}
+```bash
 cd nemo_cookbook
 
 conda env create -f environment.yml
@@ -150,10 +149,10 @@ nemo["gridT/tos_con"].mean(dim="time_counter")
 * Calculate meridional ocean heat transport using a constant reference density `rho0` and specific heat capacity of seawater `cp0`...
 
 ```python
-(rho0 * cp0 * nemo["gridT/thetao_con"].transform_to(to='V') * nemo["gridV/vo"]).integral(dim=["i", "k"])
+(rho0 * cp0 * nemo["gridT/thetao_con"].interp_to(to='V') * nemo["gridV/vo"]).integral(dims=["i", "k"])
 ```
 
-* Transform conservative temperature variable `thetao_con` defined on a NEMO model T-point from it's native 75 z*-levels to regularly spaced geopotential levels at 200 m intervals...
+* Transform conservative temperature variable `thetao_con` defined on a NEMO model T-point from its native 75 z*-levels to regularly spaced geopotential levels at 200 m intervals...
 
 ```python
 # Define target vertical grid cell thicknesses:

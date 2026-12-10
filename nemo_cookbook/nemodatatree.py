@@ -90,18 +90,18 @@ class NEMODataTree(xr.DataTree):
             {
                 'parent': {'domain': 'path/to/domain.nc',
                            'gridT': 'path/to/gridT.nc',
-                            , ... ,
+                            ...,
                             'icemod': 'path/to/icemod.nc',
                             },
                 'child': {'1': {'domain': 'path/to/child_domain.nc',
                                 'gridT': 'path/to/child_gridT.nc',
-                                , ... ,
+                                ...,
                                 'icemod': 'path/to/child_icemod.nc',
                                 },
                           },
                 'grandchild': {'2': {'domain': 'path/to/grandchild_domain.nc',
                                      'gridT': 'path/to/grandchild_gridT.nc',
-                                     , ...,
+                                     ...,
                                      'icemod': 'path/to/grandchild_icemod.nc',
                                      },
                                }
@@ -137,13 +137,13 @@ class NEMODataTree(xr.DataTree):
 
         read_mask: bool = False
             If True, read NEMO model land/sea mask from domain files. Default is False, meaning masks are computed from top_level and
-            bottom_level domain variables. Default is False.
+            bottom_level domain variables.
 
         maskcs: bool = False
             If True, all closed seas are masked using mask_opensea variables from domain files. Default is False.
 
         linssh: bool = False
-            Linear free-surface approximation. If True, vertical coordinates are time-independent and given by (e3t_0, e3u_0, e3v_0, e3w_0) in domain_cfg.
+            Linear free-surface approximation. If True, vertical coordinates are time-independent and given by (e3t_0, e3u_0, e3v_0, e3w_0, e3f_0) in domain_cfg.
             If False, vertical coordinates are time-dependent and must be specified in NEMO model grid datasets. Default is False.
 
         vco : str = "1d"
@@ -153,7 +153,7 @@ class NEMODataTree(xr.DataTree):
             If True, add reference vertical scale factors and compute reference water column heights from domain files. Default is False.
 
         nbghost_child : int | None = 4
-            Number of ghost cells to remove from the western/southern boundaries of the (grand)child domains. Default is 4.
+            Number of ghost cells to remove from the lateral boundaries (west, east, south, north) of the (grand)child domains. Default is 4.
             If None, no ghost cells are removed and the full (grand)child domain is used.
 
         keep_dom_vars: list[str] | None = None
@@ -161,6 +161,7 @@ class NEMODataTree(xr.DataTree):
 
         **open_kwargs : dict, optional
             Additional keyword arguments to pass to `xarray.open_dataset` or `xr.open_mfdataset` when opening NEMO model output files.
+
         Returns
         -------
         NEMODataTree
@@ -172,16 +173,16 @@ class NEMODataTree(xr.DataTree):
 
         >>> from nemo_cookbook import NEMODataTree
         >>> paths = {"parent": {
-        ...          "domain": "/path/to/domain_cfg.nc",
+        ...          "domain": "path/to/domain_cfg.nc",
         ...          "gridT": "path/to/*_gridT.nc",
-        ...          "gridU": "path/to/*_gridV.nc",
+        ...          "gridU": "path/to/*_gridU.nc",
         ...          "gridV": "path/to/*_gridV.nc",
         ...          "gridW": "path/to/*_gridW.nc",
         ...          "icemod": "path/to/*_icemod.nc",
         ...          }}
         >>> nemo = NEMODataTree.from_paths(paths, name="My NEMO model", iperio=True, nftype="T")
 
-        Create a regional `NEMODataTree` using a linear free-surface approximation from a dictionary of paths to remote netCDF files:
+        Create a regional `NEMODataTree` using a linear free-surface approximation from a dictionary of paths to local netCDF files:
 
         >>> nemo = NEMODataTree.from_paths(paths, name="My NEMO model", iperio=False, nftype=None, linssh=True)
 
@@ -295,12 +296,12 @@ class NEMODataTree(xr.DataTree):
         datasets : dict[str, dict[str, xr.Dataset]]
             Dictionary containing `xarray.Datasets` created from NEMO grid files, structured as:
             {
-                'parent': {'domain': ds_domain, 'gridT': ds_gridT, ... , 'icemod': ds_icemod.nc},
-                'child': {'1': {'domain': ds_domain_1, 'gridT': d_gridT_1, ...}},
+                'parent': {'domain': ds_domain, 'gridT': ds_gridT, ..., 'icemod': ds_icemod},
+                'child': {'1': {'domain': ds_domain_1, 'gridT': ds_gridT_1, ...}},
                 'grandchild': {'2': {'domain': ds_domain_2, 'gridT': ds_gridT_2, ...}}
             }
 
-        nests : dict[str, dict[str, str]], optional
+        nests : dict[str, dict[str, Any]], optional
             Dictionary describing the properties of nested domains, structured as:
             {
                 "1": {
@@ -311,16 +312,18 @@ class NEMODataTree(xr.DataTree):
                     "imax": imax,
                     "jmin": jmin,
                     "jmax": jmax,
+                    "iperio": iperio,
                     },
             }
             where `rx` and `ry` are the horizontal refinement factors, and `imin`, `imax`, `jmin`, `jmax`
-            define the indices of the child (grandchild) domain within the parent (child) domain.
+            define the indices of the child (grandchild) domain within the parent (child) domain. Zonally
+            periodic nested domains should be specified with `iperio=True`.
 
         name: str, optional
             Name of the NEMODataTree. Default is "NEMO model".
 
         iperio: bool = False
-            Zonal periodicity of the parent domain.
+            Zonal periodicity of the parent domain. Default is False.
 
         nftype: str, optional
             Type of north fold lateral boundary condition to apply. Options are 'T' for T-point pivot or 'F' for F-point
@@ -328,27 +331,27 @@ class NEMODataTree(xr.DataTree):
 
         read_mask: bool = False
             If True, read NEMO model land/sea mask from domain files. Default is False, meaning masks are computed from top_level and bottom_level
-            domain variables. Default is False.
+            domain variables.
+
+        linssh: bool = False
+            Linear free-surface approximation. If True, vertical coordinates are time-independent and given by (e3t_0, e3u_0, e3v_0, e3w_0, e3f_0) in domain_cfg.
+            If False, vertical coordinates are time-dependent and must be specified in NEMO model grid datasets. Default is False.
+
+        vco : str = "1d"
+            Vertical reference variables. Options are '1d' to use 1-dimensional vertical reference coordinates or '3d' to use 3-dimensional vertical reference coordinates (deptht, depthu, depthv, depthw, depthf). Default is '1d'.
+
+        vco_ref: bool = False
+            If True, add reference vertical scale factors and compute reference water column heights from domain files. Default is False.
 
         maskcs: bool = False
             If True, all closed seas are masked using mask_opensea variables from domain files. Default is False.
 
-        linssh: bool = False
-            Linear free-surface approximation. If True, vertical coordinates are time-independent and given by (e3t_0, e3u_0, e3v_0, e3w_0) in domain_cfg.
-            If False, vertical coordinates are time-dependent and must be specified in NEMO model grid datasets. Default is False.
+        nbghost_child : int | None = 4
+            Number of ghost cells to remove from the lateral boundaries (west, east, south, north) of the (grand)child domains. Default is 4.
+            If None, no ghost cells are removed and the full (grand)child domain is used.
 
         keep_dom_vars: list[str] | None = None
             List of domain_cfg variables defined on T-points to include in NEMODataTree. Default is None, meaning no additional domain_cfg variables are retained.
-
-        vco : str = "1d"
-            Vertical reference variables. Options are '1d' to use 1-dimensional vertical reference coordinates or '3d' to use 3-dimensional vertical reference coordinates (deptht, depthu, depthv, depthw, depthf). Default is '1d'.        
-    
-        vco_ref: bool = False
-            If True, add reference vertical scale factors and compute reference water column heights from domain files. Default is False.
-
-        nbghost_child : int | None = 4
-            Number of ghost cells to remove from the western/southern boundaries of the (grand)child domains. Default is 4.
-            If None, no ghost cells are removed and the full (grand)child domain is used.
 
         Returns
         -------
@@ -368,7 +371,7 @@ class NEMODataTree(xr.DataTree):
 
         Create a regional `NEMODataTree` using a linear free-surface approximation from a dictionary of xarray.Dataset objects:
 
-        >>> nemo = NEMODataTree.from_datasets(datasets=datasets, name="My NEMO Model", iperio=False, nftype=None, key_linssh=True)
+        >>> nemo = NEMODataTree.from_datasets(datasets=datasets, name="My NEMO Model", iperio=False, nftype=None, linssh=True)
 
         See Also
         --------
@@ -482,7 +485,7 @@ class NEMODataTree(xr.DataTree):
         nftype: str, optional
             Type of north fold lateral boundary condition to apply. Default is None,
             meaning nftype will be inferred from the root group global attributes,
-            otherwise None. Options are 'T' for T-point pivot, 'F' for F-point or
+            otherwise None. Options are 'T' for T-point pivot, 'F' for F-point pivot or
             None.
 
         open_kwargs : dict[str, Any], optional
@@ -565,7 +568,7 @@ class NEMODataTree(xr.DataTree):
         nftype: str, optional
             Type of north fold lateral boundary condition to apply. Default is None,
             meaning nftype will be inferred from the root group global attributes,
-            otherwise None. Options are 'T' for T-point pivot, 'F' for F-point or
+            otherwise None. Options are 'T' for T-point pivot, 'F' for F-point pivot or
             None.
 
         **open_kwargs : dict[str, Any], optional
@@ -644,18 +647,18 @@ class NEMODataTree(xr.DataTree):
             {
                 'parent': {'domain': 'path/to/domain.nc',
                             'gridT': 'path/to/gridT.nc',
-                            , ... ,
+                            ...,
                             'icemod': 'path/to/icemod.nc',
                             },
                 'child': {'1': {'domain': 'path/to/child_domain.nc',
                                 'gridT': 'path/to/child_gridT.nc',
-                                , ... ,
+                                ...,
                                 'icemod': 'path/to/child_icemod.nc',
                                 },
                             },
                 'grandchild': {'2': {'domain': 'path/to/grandchild_domain.nc',
                                         'gridT': 'path/to/grandchild_gridT.nc',
-                                        , ...,
+                                        ...,
                                         'icemod': 'path/to/grandchild_icemod.nc',
                                         },
                                 }
@@ -679,10 +682,10 @@ class NEMODataTree(xr.DataTree):
             define the indices of the child (grandchild) domain within the parent (child) domain. Zonally
             periodic nested domains should be specified with `iperio=True`.
 
-        drop_variables : list[str] | None, optional
+        drop_vars : list[str] | None, optional
             Variables to drop in the virtual datasets before creating the NEMODataTree.
 
-        loadable_variables : list[str] | None, optional
+        loadable_vars : list[str] | None, optional
             Variables to load as Dask/NumPy arrays instead of as virtual arrays before creating the NEMODataTree.
 
         name: str, optional
@@ -696,14 +699,14 @@ class NEMODataTree(xr.DataTree):
             pivot. By default, no north fold lateral boundary condition is applied (None).
 
         linssh: bool = False
-            Linear free-surface approximation. If True, vertical coordinates are time-independent and given by (e3t_0, e3u_0, e3v_0, e3w_0) in domain_cfg.
+            Linear free-surface approximation. If True, vertical coordinates are time-independent and given by (e3t_0, e3u_0, e3v_0, e3w_0, e3f_0) in domain_cfg.
             If False, vertical coordinates are time-dependent and must be specified in NEMO model grid datasets. Default is False.
 
         vco : str = "1d"
             Vertical reference variables. Options are '1d' to use 1-dimensional vertical reference coordinates or '3d' to use 3-dimensional vertical reference coordinates (deptht, depthu, depthv, depthw, depthf). Default is '1d'.
 
         nbghost_child : int | None = 4
-            Number of ghost cells to remove from the western/southern boundaries of the (grand)child domains. Default is 4.
+            Number of ghost cells to remove from the lateral boundaries (west, east, south, north) of the (grand)child domains. Default is 4.
             If None, no ghost cells are removed and the full (grand)child domain is used.
 
         Returns
@@ -719,14 +722,14 @@ class NEMODataTree(xr.DataTree):
         >>> paths = {"parent": {
         ...          "domain": "/prefix/domain_cfg.nc",
         ...          "gridT": "/prefix/*_gridT.nc",
-        ...          "gridU": "/prefix/*_gridV.nc",
+        ...          "gridU": "/prefix/*_gridU.nc",
         ...          "gridV": "/prefix/*_gridV.nc",
         ...          "gridW": "/prefix/*_gridW.nc",
         ...          "icemod": "/prefix/*_icemod.nc",
         ...          }}
         >>> nemo = NEMODataTree.virtualize_from_paths(prefix="/prefix", paths=paths, name="My NEMO model", iperio=True, nftype="T")
 
-        Create a regional virtual `NEMODataTree` using a linear free-surface approximation from a dictionary of paths to remote netCDF files:
+        Create a regional virtual `NEMODataTree` using a linear free-surface approximation from a dictionary of paths to local netCDF files:
 
         >>> nemo = NEMODataTree.virtualize_from_paths(prefix="/prefix", paths=paths, name="My NEMO model", iperio=False, nftype=None, linssh=True)
 
@@ -983,7 +986,7 @@ class NEMODataTree(xr.DataTree):
         The domain prefix & suffix (e.g., '1_', '1') are returned
         if only the NEMO model domain (`dom`) is specified.
 
-        The grid suffix (e.g., 't', 'u', 'v', 'w') is returned if
+        The grid suffix (e.g., 't', 'u', 'v', 'w', 'f') is returned if
         only the NEMO model grid (`grid`) is specified.
 
         The domain number, domain prefix & suffix, and grid suffix
@@ -993,7 +996,7 @@ class NEMODataTree(xr.DataTree):
         Parameters
         ----------
         dom : str, optional
-            Prefix of NEMO domain in the DataTree (e.g., '1', '2', '3', etc.).
+            Prefix of NEMO domain in the DataTree (e.g., '.', '1', '2', '3', etc.).
         grid : str, optional
             Path to NEMO model grid (e.g., 'gridT').
         infer_dom : bool, optional
@@ -1032,8 +1035,8 @@ class NEMODataTree(xr.DataTree):
 
         Parameters
         ----------
-        dom : str, optional
-            Prefix of NEMO domain in the DataTree (e.g., '1', '2', '3', etc.).
+        dom : str
+            Prefix of NEMO domain in the DataTree (e.g., '.', '1', '2', '3', etc.).
 
         Returns
         -------
@@ -1098,7 +1101,7 @@ class NEMODataTree(xr.DataTree):
 
         Returns
         -------
-        xr.DataArray
+        NEMODataArray
             Weights (scale factors) for the specified dimensions of the NEMO model grid.
         """
         if any(dim not in ["i", "j", "k"] for dim in dims):
@@ -1298,7 +1301,7 @@ class NEMODataTree(xr.DataTree):
 
         Returns
         -------
-        xr.DataArray
+        NEMODataArray
             Horizontal divergence of vector field defined on the NEMO model T-grid.
 
         Examples
@@ -1383,9 +1386,9 @@ class NEMODataTree(xr.DataTree):
 
         Returns
         -------
-        xr.DataArray
-            Vertical component of the curl of a vector field defined on NEMO model
-            U and V-grids.
+        NEMODataArray
+            Vertical component of the curl of a vector field, defined on the NEMO model
+            F-grid.
 
         Examples
         --------
@@ -1653,7 +1656,7 @@ class NEMODataTree(xr.DataTree):
 
         See Also
         --------
-        masked_statistic
+        NEMODataArray.masked_statistic
         """
         # -- Validate input -- #
         if not isinstance(lon_poly, (np.ndarray, list)) or not isinstance(
@@ -1701,7 +1704,7 @@ class NEMODataTree(xr.DataTree):
         Extract the piecewise boundary of a masked region defined on a NEMO model grid.
 
         The boundary of the region represents the staggered set of NEMO U- and V-grid
-        cell faces which form a continous section upon which normal velocities are
+        cell faces which form a continuous section upon which normal velocities are
         defined. 
 
         Scalar variables defined on the NEMO model T-grid are linearly interpolated
@@ -1802,7 +1805,7 @@ class NEMODataTree(xr.DataTree):
         Extract a piecewise hydrographic section from a NEMODataTree.
 
         Hydrographic section represents the staggered set of NEMO U-
-        and V-grid cell faces which form a continous section upon which
+        and V-grid cell faces which form a continuous section upon which
         normal velocities are defined. 
 
         Scalar variables defined on the NEMO model T-grid are linearly
@@ -1811,15 +1814,15 @@ class NEMODataTree(xr.DataTree):
         Parameters
         ----------
         lon : np.ndarray
-            Longitudes defining the section polygon.
+            Longitudes defining the hydrographic section.
         lat : np.ndarray
-            Latitudes defining the section polygon.
+            Latitudes defining the hydrographic section.
         uv_vars : list, optional
-            Names of velocity variables to extract along the boundary.
+            Names of velocity variables to extract along the section.
             Default is ['uo', 'vo'].
         vars : list, optional
-            Names of scalar variables to extract along the boundary.
-        dom : str
+            Names of scalar variables to extract along the section.
+        dom : str, optional
             Prefix of NEMO domain in the DataTree (e.g., '1', '2', '3', etc.).
             Default is '.' for the parent domain.
 
@@ -1925,13 +1928,13 @@ class NEMODataTree(xr.DataTree):
         longitude (following selection between lat_min and lat_max) is closest to the given
         longitude.
 
-        Hydrographic section will be defined on the NEMO model U-grid
+        Hydrographic section will be defined on the NEMO model U-grid.
         
         Scalar variables defined on the NEMO model T-grid and vector variables defined on
         the NEMO model V-grid are linearly interpolated onto the U-grid.
 
-        Parameters:
-        -----------
+        Parameters
+        ----------
         lon : int | float
             Longitude of meridional section.
         lat_min : int | float
@@ -1944,12 +1947,12 @@ class NEMODataTree(xr.DataTree):
         scalar_vars : list[str], optional
             List of scalar variable names to extract along
             meridional section.
-        dom : str
+        dom : str, optional
             Prefix of NEMO domain in the DataTree (e.g., '1', '2', '3', etc.).
             Default is '.' for the parent domain.
 
-        Returns:
-        --------
+        Returns
+        -------
         xr.Dataset
             Dataset containing meridional hydrographic section extracted from a NEMODataTree.
 
@@ -1965,6 +1968,7 @@ class NEMODataTree(xr.DataTree):
         ...                                scalar_vars=["thetao_con"],
         ...                                dom=".",
         ...                                )
+
         See Also
         --------
         extract_section
@@ -2093,13 +2097,13 @@ class NEMODataTree(xr.DataTree):
         latitude (following selection between lon_min and lon_max) is closest to the given
         latitude.
 
-        Hydrographic section will be defined on the NEMO model V-grid
+        Hydrographic section will be defined on the NEMO model V-grid.
         
         Scalar variables defined on the NEMO model T-grid and vector variables defined on
         the NEMO model U-grid are linearly interpolated onto the V-grid.
 
-        Parameters:
-        -----------
+        Parameters
+        ----------
         lat : int | float
             Latitude of zonal section.
         lon_min : int | float
@@ -2112,12 +2116,12 @@ class NEMODataTree(xr.DataTree):
         scalar_vars : list[str], optional
             List of scalar variable names to extract along
             zonal section.
-        dom : str
+        dom : str, optional
             Prefix of NEMO domain in the DataTree (e.g., '1', '2', '3', etc.).
             Default is '.' for the parent domain.
 
-        Returns:
-        --------
+        Returns
+        -------
         xr.Dataset
             Dataset containing zonal hydrographic section extracted from a NEMODataTree.
 
@@ -2133,6 +2137,7 @@ class NEMODataTree(xr.DataTree):
         ...                            scalar_vars=["thetao_con"],
         ...                            dom=".",
         ...                            )
+
         See Also
         --------
         extract_section
@@ -2301,7 +2306,7 @@ class NEMODataTree(xr.DataTree):
 
         See Also
         --------
-        masked_statistic
+        NEMODataArray.masked_statistic
         """
         # -- Validate input -- #
         grid_keys = list(dict(self.subtree_with_keys).keys())
@@ -2379,7 +2384,7 @@ class NEMODataTree(xr.DataTree):
         vco_ref: bool = False,
         ) -> xr.Dataset:
         """
-        Create a domain_cfg dataset from the coordinates, grid scales factors
+        Create a domain_cfg dataset from the coordinates, grid scale factors
         and land-sea masks contained in a NEMODataTree.
 
         Parameters

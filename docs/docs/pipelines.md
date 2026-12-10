@@ -129,7 +129,7 @@ domain_filepath = "/dssgfs01/scratch/npd/simulations/Domains/eORCA1/domain_cfg.n
 cmorised = false
 # Input arguments to construct NEMODataTree:
 iperio = true
-nftype = "T"
+nftype = "F"
 read_mask = false
 
     [inputs.gridT]
@@ -163,7 +163,7 @@ read_mask = false
     # -- NEMO icemod (sea-ice) variables -- #
 ```
 
-* In the `[diagnotics]` table, we specify the names of the Python module and diagnostic function as a dictionary, alongside any keyword arguments `kwargs` to be passed to the diagnostic.
+* In the `[diagnostics]` table, we specify the names of the Python module and diagnostic function as a dictionary, alongside any keyword arguments `kwargs` to be passed to the diagnostic.
 
 ```toml
 [diagnostics]
@@ -190,7 +190,7 @@ chunks = { time_counter = 1, k = 75 }
 
 ### Running NEMO Pipeline
 
-When executing of a NEMO Pipeline defined in a `.toml` configuration file using the `run` command only a single `.log` file is created.
+When executing a NEMO Pipeline defined in a `.toml` configuration file using the `run` command only a single `.log` file is created.
 
 During the execution of a NEMO Pipeline using SLURM via the `submit` command, the following files and directories are created by default:
 
@@ -226,13 +226,13 @@ nemo_pipeline describe /path/to/config.toml --log /path/to/pipeline.log
 * Run the NEMO Pipeline defined in the `/path/to/config.toml` in the current process. Substitute for the input pattern `{ip}` -> `2010` and write the summary to `/path/to/pipeline.log`. 
 
 ```bash
-nemo_pipeline describe /path/to/config.toml --log /path/to/pipeline.log -input-pattern "2010"
+nemo_pipeline run /path/to/config.toml --log /path/to/pipeline.log --input-pattern "2010"
 ```
 
 * Run the NEMO Pipeline defined in the `/path/to/config.toml` in the current process. Substitute for the input pattern `{ip}` -> `2010`, `2011`, `2012` and write the summary to `/path/to/pipeline.log`. Note, that a NEMODataTree will be constructed from a list of filepaths produced by separately substituting each of the input patterns included in the list.
 
 ```bash
-nemo_pipeline describe /path/to/config.toml --log /path/to/pipeline.log -input-pattern "[2010, 2011, 2012]"
+nemo_pipeline run /path/to/config.toml --log /path/to/pipeline.log --input-pattern "[2010, 2011, 2012]"
 ```
 
 **Submit**
@@ -240,7 +240,7 @@ nemo_pipeline describe /path/to/config.toml --log /path/to/pipeline.log -input-p
 * Submit the NEMO Pipeline defined in the `/path/to/config.toml` as a single job to the SLURM scheduler. Substitute for the input pattern `{ip}` -> `2010` and write the summary to `/path/to/pipeline.log`. 
 
 ```bash
-nemo_pipeline submit /path/to/config.toml --log /path/to/pipeline.log -input-pattern 2010
+nemo_pipeline submit /path/to/config.toml --log /path/to/pipeline.log --input-pattern 2010
 ```
 
 * Submit the NEMO Pipeline defined in the `/path/to/config.toml` as an array job to the SLURM scheduler and write the summary to `/path/to/pipeline.log`. 
@@ -252,7 +252,7 @@ nemo_pipeline submit /path/to/config.toml --log /path/to/pipeline.log
 * Submit the NEMO Pipeline defined in the `/path/to/config.toml` as a single job to the SLURM scheduler dependent upon the successful completion of the existing SLURM job with job ID 12345. Substitute for the input pattern `{ip}` -> `2010` and write the summary to `/path/to/pipeline.log`. 
 
 ```bash
-nemo_pipeline submit /path/to/config.toml --log /path/to/pipeline.log -input-pattern 2010 --depends-on 12345
+nemo_pipeline submit /path/to/config.toml --log /path/to/pipeline.log --input-pattern 2010 --depends-on 12345
 ```
 
 * Create a SLURM array job script for the NEMO Pipeline defined in the `/path/to/config.toml` without submitting to the SLURM scheduler and write the summary to `/path/to/pipeline.log`. This allows users to review the script before submitting the job using `sbatch` later. 
@@ -270,6 +270,6 @@ nemo_pipeline submit /path/to/config.toml --log /path/to/pipeline.log --no-submi
 | `COMMAND` | **No** | Specify the action: `describe` / `run` / `submit`. |
 | `config` | **No** | Path to NEMO pipeline config .toml file |
 | `--log` | **Yes** | Path to write NEMO pipeline log file. |
-| `--input-pattern` | **Yes** | Pattern used to subsititute `{ip}` in NEMO model input file paths in config file. |
+| `--input-pattern` | **Yes** | Pattern used to substitute `{ip}` in NEMO model input file paths in config file. |
 | `--depends-on` | **Yes** | Defer the start of this NEMO Pipeline job until the specified SLURM job ID has completed successfully. |
 | `--submit` / `--no-submit` | **Yes** | Submit the job to the SLURM scheduler. |

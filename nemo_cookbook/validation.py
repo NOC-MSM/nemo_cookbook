@@ -24,11 +24,11 @@ def validate_nemo_grid_node(
     Parameters
     ----------
     key : str
-        Variable path (e.g., '/gridT', '/gridU/1_gridU') of the NEMO model
+        Grid node path (e.g., '/gridT', '/gridU/1_gridU') of the NEMO model
         grid node to validate.
     value : xr.Dataset
         NEMO model grid node Dataset to validate.
-     """
+    """
     # -- Collect domain prefix, suffix and grid type -- #
     key_nums = [char for char in key if char.isdigit()]
     dom_prefix, dom_suffix = (f"{key_nums[-1]}_", f"{key_nums[-1]}") if len(key_nums) > 0 else ("", "")
@@ -81,17 +81,17 @@ def validate_nemo_dataarray(
     ) -> None:
     """
     Validate that an xarray.DataArray to be transformed into a NEMODataArray
-    contains the required dimensions, coordinates and properties.
+    contains the required dimensions and coordinates.
 
     Parameters
     ----------
     da : xr.DataArray
         Variable defined on a NEMO model grid.
-    tree: NEMODataTree
-        NEMODataTree to which the variable belongs.
-    grid: str
+    grid : str
         Path to NEMO model grid where variable is defined (e.g., 'gridT').
-     """
+    tree : xr.DataTree
+        NEMODataTree to which the variable belongs.
+    """
     # -- Verify grid exists in NEMODataTree -- #
     grid_keys = list(dict(tree.subtree_with_keys).keys())
     if grid not in grid_keys:

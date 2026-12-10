@@ -45,7 +45,7 @@ We can now write the gradient, divergence and curl operators in the Primitive Eq
 
 $$\nabla q = \frac{1}{e_{1}} \frac{\partial q}{\partial i} i + \frac{1}{e_{2}} \frac{\partial q}{\partial j} j + \frac{1}{e_{3}} \frac{\partial q}{\partial k} k$$
 
-$$\nabla . A = \frac{1}{e_{1} e_{2} e_{3}} \left[ \frac{\partial (e_{2} a_{1})}{\partial i} + \frac{\partial (e_{1} a_{2})}{\partial j} \right] + \frac{1}{e_{3}} \frac{\partial a_{3}}{\partial k} k$$
+$$\nabla \cdot A = \frac{1}{e_{1} e_{2} e_{3}} \left[ \frac{\partial (e_{2} e_{3} a_{1})}{\partial i} + \frac{\partial (e_{1} e_{3} a_{2})}{\partial j} \right] + \frac{1}{e_{3}} \frac{\partial a_{3}}{\partial k}$$
 
 $$\nabla \times A = \left[\frac{1}{e_{2}} \frac{\partial a_{3}}{\partial j} - \frac{1}{e_{3}} \frac{\partial a_{2}}{\partial k} \right] i + \left[\frac{1}{e_{3}} \frac{\partial a_{1}}{\partial k} - \frac{1}{e_{1}} \frac{\partial a_{3}}{\partial i} \right] j  + \frac{1}{e_{1} e_{2}} \left[\frac{\partial (e_{2} a_{2})}{\partial i} - \frac{\partial (e_{1} a_{1})}{\partial j} \right] k$$
 
@@ -65,7 +65,7 @@ There are three primary challenges when defining a vertical coordinate system in
 
 3. Ocean stratification acts as a strong barrier to vertical motion and mixing between water masses.
 
-To address challenge **#1**, NEMO users typically use a space and time-dependent vertical coordinate that accounts for variations in sea surface height (e.g., $z^{*}-$coordinate). Challenge **#2** can be adressed by allowing the vertical coordinate system to vary in space to accomodate changes in bottom topography (e.g., a terrain-following or $\sigma-$coordinate). Finally, challenge **#3** requires use of space and time-dependent vertical coordinate that follows isopycnal surfaces (e.g., a isopycnic coordinate).
+To address challenge **#1**, NEMO users typically use a space and time-dependent vertical coordinate that accounts for variations in sea surface height (e.g., $z^{*}-$coordinate). Challenge **#2** can be addressed by allowing the vertical coordinate system to vary in space to accommodate changes in bottom topography (e.g., a terrain-following or $\sigma-$coordinate). Finally, challenge **#3** requires use of a space and time-dependent vertical coordinate that follows isopycnal surfaces (e.g., an isopycnic coordinate).
 
 For more information on use of generalised vertical coordinates in NEMO, see [**Section 1.4 of the NEMO Reference Manual**](https://doi.org/10.5281/zenodo.14515373).
 
@@ -83,7 +83,7 @@ Below we summarise the most commonly used vertical coordinate systems in NEMO:
 
 * Terrain-following ($s$) coordinates conform to the seabed, allowing model layers to follow smooth bottom topography instead of the staircase representation used by traditional $z-$coordinates. This improves the representation of continental slopes, sills, channels, and bottom boundary layer flows.
 
-* $s-$coordinates introduce numerical errors in stratified oceans. The horizontal pressure-gradient force includes an additional term due to the slope of the coordinate surfaces Diffusion along sloping $s$ surfaces can also increase spurious diapycnal mixing over steep topography.
+* $s-$coordinates introduce numerical errors in stratified oceans. The horizontal pressure-gradient force includes an additional term due to the slope of the coordinate surfaces. Diffusion along sloping $s$ surfaces can also increase spurious diapycnal mixing over steep topography.
 
 * In NEMO, a hybrid `s`-coordinate formulation is used that combines terrain-following coordinates with full or partial-step bathymetry ("envelope topography"). This reduces pressure-gradient errors while retaining an accurate representation of realistic ocean bathymetry.
 
@@ -153,15 +153,15 @@ The vertical mesh is comprised of vertical scale factors, depths and water colum
 
 Typically, NEMO model simulations use a quasi-eulerian vertical coordinate which absorbs the divergence of horizontal barotropic velocities (e.g., $z^{*}$ or $s^{*}$), meaning that vertical grid scale factors evolve through time (i.e., a time-varying free surface translates into variations in grid cell thickness).
 
-Hence, NEMO defines proxy arrays describing grid point depths (`gdept`, `gdepw`), water column heights (`ht`, `hu`, `hv`, `hf`) and vertical scale factors (`e3t`, `e3u`, `e3f`, `e3w`, `e3uw`, `e3vw`) which are replaced with appropriate expressions during runtime.
+Hence, NEMO defines proxy arrays describing grid point depths (`gdept`, `gdepw`), water column heights (`ht`, `hu`, `hv`, `hf`) and vertical scale factors (`e3t`, `e3u`, `e3v`, `e3f`, `e3w`, `e3uw`, `e3vw`) which are replaced with appropriate expressions during runtime.
 
 When using a quasi-eulerian vertical coordinate (`key_qco`), such as $z^{*}$, the vertical mesh variables above are substituted by the following expression:
 
-$$H(i, j, k, t) \leftarrow H_0(i, j, k) (1 + r3t(i, j, k)tmask(i, j, k))$$
+$$H(i, j, k, t) \leftarrow H_0(i, j, k) (1 + r3t(i, j, t)tmask(i, j, k))$$
 
-where $r3t(i, j, k) = \frac{\eta(i, j, t)}{ht_0(i, j)}$ is the ratio of sea surface height to reference water column height and $H$ represents any vertical mesh variable defined on a given NEMO model grid.
+where $r3t(i, j, t) = \frac{\eta(i, j, t)}{ht_0(i, j)}$ is the ratio of sea surface height to reference water column height and $H$ represents any vertical mesh variable defined on a given NEMO model grid.
 
-In the case of the linear free-surface approximation (`key_linssh`), the free-surface variation is neglected compare to the water column depth, meaning vertical mesh variables are simply substituted for their time-invariant references:
+In the case of the linear free-surface approximation (`key_linssh`), the free-surface variation is neglected compared to the water column depth, meaning vertical mesh variables are simply substituted for their time-invariant references:
 
 $$H(i, j, k, t) \leftarrow H_0(i, j, k)$$
 
@@ -171,7 +171,7 @@ $$H(i, j, k, t) \leftarrow H_0(i, j, k)$$
 
 ### Differencing & Averaging
 
-Given the values of a variable $q$ defined on the appropriate NEMO model grid (e.g., conservative temperature defined of **T**-points), we can define discrete differencing $\delta[q]$ and averaging $\bar{q}$ operators as follows:
+Given the values of a variable $q$ defined on the appropriate NEMO model grid (e.g., conservative temperature defined on **T**-points), we can define discrete differencing $\delta[q]$ and averaging $\bar{q}$ operators as follows:
 
 $$\delta_{i + 1/2}[q] = q(i + 1) - q(i)$$
 
@@ -179,7 +179,7 @@ $$\bar{q}^{i + 1/2} = \left[ q(i + 1) + q(i) \right] / 2$$
 
 where $q$ is defined on **T**-points (i.e., $i, i + 1, ...$) and the corresponding difference / average between adjacent **T**-points along the $i$-dimension are located at **U**-points (i.e., $i - 1/2, i + 1/2, ...$).
 
-Similarly, we can define the difference and average of a variable $u$ defined on neighbouring **U**-points along the $i$-dimension:
+Similarly, we can define the difference and average of a variable $q$ defined on neighbouring **U**-points along the $i$-dimension:
 
 $$\delta_{i}[q] = q(i + 1/2) - q(i - 1/2)$$
 
@@ -197,13 +197,13 @@ $$\nabla q = \frac{1}{e_{1}} \delta_{i + 1/2}[q]\ i + \frac{1}{e_{2}} \delta_{j 
 
 The divergence of a vector $A = (a_{1}, a_{2}, a_{3}) = a_{1}\ i + a_{2}\ j + a_{3}\ k$ whose components are defined on **U**, **V** and **W** vector points is defined at **T**-points in discrete form as follows:
 
-$$\nabla . A = \frac{1}{e_{1t}\ e_{2t}\ e_{3t}} \left[ \delta_{i}(e_{2u}\ e_{3u}\ a_{1}) + \delta_{j}(e_{1v}\ e_{3v}\ a_{2}) \right] + \frac{1}{e_{3}} \delta_{k}(a_{3}) k$$
+$$\nabla \cdot A = \frac{1}{e_{1t}\ e_{2t}\ e_{3t}} \left[ \delta_{i}(e_{2u}\ e_{3u}\ a_{1}) + \delta_{j}(e_{1v}\ e_{3v}\ a_{2}) \right] + \frac{1}{e_{3t}} \delta_{k}(a_{3})$$
 
 ### Curl
 
 The three components of the curl of a vector $A = (a_{1}, a_{2}, a_{3}) = a_{1}\ i + a_{2}\ j + a_{3}\ k$ whose components are defined on **U**, **V** and **W** vector points are defined at **VW**, **UW** and **F**-points in discrete form as follows:
 
-$$\nabla \times A =  \frac{1}{e_{2v}\ e_{3vw}} \left[ \partial_{j + 1/2}(e_{3w}\ a_{3}) - \delta_{k + 1/2}(e_{2v}\ a_{2}) \right]\ i + \frac{1}{e_{2u}\ e_{3uw}} \left[ \delta_{k + 1/2}(e_{1u}\ a_{1}) - \delta_{i + 1/2}(e_{3w}\ a_{3}) \right]\ j + \frac{1}{e_{1t}\ e_{1f}\ e_{2f}} \left[ \delta_{i + 1/2}(e_{2v}\ a_{2}) - \delta_{j+ 1/2}(e_{1u}\ a_{1}) \right]\ k$$
+$$\nabla \times A =  \frac{1}{e_{2v}\ e_{3vw}} \left[ \delta_{j + 1/2}(e_{3w}\ a_{3}) - \delta_{k + 1/2}(e_{2v}\ a_{2}) \right]\ i + \frac{1}{e_{1u}\ e_{3uw}} \left[ \delta_{k + 1/2}(e_{1u}\ a_{1}) - \delta_{i + 1/2}(e_{3w}\ a_{3}) \right]\ j + \frac{1}{e_{1f}\ e_{2f}} \left[ \delta_{i + 1/2}(e_{2v}\ a_{2}) - \delta_{j+ 1/2}(e_{1u}\ a_{1}) \right]\ k$$
 
 ### Vertical Average
 
@@ -211,4 +211,4 @@ The vertical average of a variable $q$ over the entire water column is given by 
 
 $$\bar{q} = \frac{1}{H} \int_{k_{b}}^{k_{s}} q\ e_{3p}\ dk \equiv \frac{1}{H_{p}} \sum_{k} q\ e_{3p}$$
 
-where $H_{p}$ is the ocean depth (i.e., masked sum of vertical scale factors at $p$-points, $k_{b}$ and $k_{s}$ are the bottom and surface k-indices and $\sum_{k}$ refers to a summation over all $p$-grid points along the $k$-dimension.
+where $H_{p}$ is the ocean depth (i.e., masked sum of vertical scale factors at $p$-points), $k_{b}$ and $k_{s}$ are the bottom and surface k-indices and $\sum_{k}$ refers to a summation over all $p$-grid points along the $k$-dimension.

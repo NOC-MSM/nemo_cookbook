@@ -20,19 +20,20 @@ Key dependencies: `xarray`, `dask`, `numpy`, `numba`, `cartopy`, `zarr`, `icechu
 ```
 nemo_cookbook/        # Source package
   nemodatatree.py     # NEMODataTree — hierarchical data structure (one or more model domains)
-  nemodataarray.py    # NEMODataArray — grid-aware DataArray with discrete operators
+  nemodataarray.py    # NEMODataArray — grid-aware DataArray wrapper with discrete operators
   extract.py          # Hydrographic section / boundary extraction
-  integrate.py        # Integration operations (depth, volume, area)
+  integrate.py        # Depth integration between depth surfaces
   interpolate.py      # Horizontal grid interpolation
-  masks.py            # Land/sea masks, polygon masks, masked statistics
+  masks.py            # Land/sea masks, polygon masks, mask boundary extraction
   stats.py            # Grid-aware statistical functions
   transform.py        # Vertical grid transformations
   virtualize.py       # Virtual NEMODataTree construction
   lbc.py              # Lateral boundary conditions
   processing.py       # Internal DataTree construction helpers
-  accessors.py        # xarray accessor registrations
+  validation.py       # NEMODataTree grid node and NEMODataArray validators
+  accessors.py        # Third-party format conversion helpers (e.g., xESMF)
   examples.py         # Example dataset file paths (for tests and docs)
-  utils.py            # Internal utilities
+  utils.py            # Internal utilities and type aliases
 tests/
   conftest.py         # Shared pytest fixtures (idealised & ORCA2/AMM12 NEMODataTrees)
   test_*.py           # Unit tests (mirror source module names)
@@ -105,10 +106,10 @@ If you are unsure whether a formulation is NEMO-consistent, flag it with a `# TO
 ## Core Abstractions
 
 ### `NEMODataTree`
-A subclass of `xarray.DataTree` representing one or more NEMO model domains (parent + optional AGRIF child/grandchild nests). Each child node stores a `gridT/U/V/W/F` dataset containing grid-scale factors, masks, and model variables. Constructed via `NEMODataTree.from_paths(paths, ...)`, `NEMODataTree.from_datasets(datasets, ...)`, `NEMODataTree.from_zarr(...)`, `NEMODataTree.from_icechunk(...)`.
+A subclass of `xarray.DataTree` representing one or more NEMO model domains (parent + optional AGRIF child/grandchild nests). Each child node stores a `gridT/U/V/W/F` dataset containing grid-scale factors, masks, and model variables. Constructed via `NEMODataTree.from_paths(paths, ...)`, `NEMODataTree.from_datasets(datasets, ...)`, `NEMODataTree.from_zarr(...)`, `NEMODataTree.from_icechunk(...)`, `NEMODataTree.virtualize_from_paths(...)`.
 
 ### `NEMODataArray`
-A subclass of `xarray.DataArray` that carries NEMO grid metadata (grid point type, domain attributes) and exposes discrete operators (differences, derivatives, integrals, grid interpolation). Created automatically when variables are accessed via a `NEMODataTree`.
+A grid-aware wrapper around `xarray.DataArray` that carries NEMO grid metadata (grid point type, domain attributes) and exposes discrete operators (differences, derivatives, integrals, grid interpolation). Created automatically when variables are accessed via a `NEMODataTree`.
 
 ---
 

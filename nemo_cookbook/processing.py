@@ -26,7 +26,8 @@ def _add_parent_indices(
     label: str
     ) -> xr.Dataset:
     """
-    Add coordinates mapping parent domain (i, j) indices to child domain (ip_c, jp_c) indices.
+    Add coordinates mapping parent domain (i, j) indices to child domain
+    (`i{plabel}_i{label}`, `j{plabel}_j{label}`) indices.
 
     Parameters
     ----------
@@ -43,8 +44,8 @@ def _add_parent_indices(
     -------
     xr.Dataset
         NEMO model grid dataset including coordinates mapping
-        parent domain (i, j) indices to child domain (ip_c, jp_c)
-        indices.
+        parent domain (i, j) indices to child domain
+        (`i{plabel}_i{label}`, `j{plabel}_j{label}`) indices.
     """
     # Define parent domain label:
     plabel = "" if parent == "/" else parent
@@ -113,7 +114,7 @@ def _get_child_indices(
     nbghost_child: int,
 ) -> tuple[int, int, int, int]:
     """
-    Get the indices which define the child domain within the parent domain.
+    Get the zero-based interior start/end indices of the child domain excluding ghost cells.
 
     Parameters
     ----------
@@ -122,13 +123,14 @@ def _get_child_indices(
     rx, ry : int
         Horizontal refinement factors.
     nbghost_child : int
-        Number of ghost cells to remove from the western/southern
-        boundaries of the child domain.
+        Number of ghost cells to remove from the lateral boundaries
+        (west, east, south, north) of the child domain.
 
     Returns
     -------
     tuple of int
-        Indices defining the parent domain nest within the child domain.
+        Zero-based interior start/end indices `(ist1, iend1, jst1, jend1)` of the
+        child domain excluding ghost cells.
     """
     nbghost_e, nbghost_n, nbghost_w, nbghost_s = (
         nbghost_child,
@@ -206,8 +208,8 @@ def _check_grid_datasets(d: dict[str, xr.Dataset]) -> dict[str, xr.Dataset]:
         Dictionary of xarray Datasets, including the domain and one or more
         NEMO model grids, structured as:
         {
-            'domain': 'path/to/domain.nc',
-            'gridT': 'path/to/gridT.nc',
+            'domain': ds_domain,
+            'gridT': ds_gridT,
             ...
         }
 
@@ -215,7 +217,7 @@ def _check_grid_datasets(d: dict[str, xr.Dataset]) -> dict[str, xr.Dataset]:
     -------
     dict[str, xr.Dataset]
         Dictionary of compatible xarray Datasets corresponding to the domain
-        and T/U/V/W NEMO model grids.
+        and T/U/V/W/F NEMO model grids.
     """
     # Check dict keys and value dtypes:
     if "domain" not in d.keys():
@@ -259,7 +261,9 @@ def _open_grid_datasets(
             'gridT': 'path/to/gridT.nc',
             'gridU': 'path/to/gridU.nc',
             'gridV': 'path/to/gridV.nc',
-            'gridW': 'path/to/gridW.nc'
+            'gridW': 'path/to/gridW.nc',
+            'gridF': 'path/to/gridF.nc',
+            'icemod': 'path/to/icemod.nc',
         }
 
     **open_kwargs: dict[str, any]
@@ -275,7 +279,8 @@ def _open_grid_datasets(
             'gridT': xr.Dataset,
             'gridU': xr.Dataset,
             'gridV': xr.Dataset,
-            'gridW': xr.Dataset
+            'gridW': xr.Dataset,
+            'gridF': xr.Dataset
         }
     """
     # Define dictionary to store NEMO grid datasets:
@@ -335,7 +340,7 @@ def _add_scale_factors_and_coords(
     grid_type : str
         Type of NEMO model grid. Options include "t", "u", "v", "w" & "f".
     
-    ds_grid : dict[str, xr.Dataset]
+    ds_grid : xr.Dataset
         Dataset of NEMO model grid variables.
 
     ds_domain: xr.Dataset
@@ -343,7 +348,7 @@ def _add_scale_factors_and_coords(
 
     linssh: bool = False
         Linear free-surface approximation. If True, vertical coordinates are time-independent and given by
-        (e3t_0, e3u_0, e3v_0, e3w_0). If False, vertical coordinates are time-dependent and must be included
+        (e3t_0, e3u_0, e3v_0, e3w_0, e3f_0). If False, vertical coordinates are time-dependent and must be included
         in grid datasets. Default is False.
 
     vco : str = "1d"
@@ -432,25 +437,31 @@ def _add_land_sea_masks(
     grid_type : str
         Type of NEMO model grid. Options include "t", "u", "v", "w" & "f".
     
-    ds_grid : dict[str, xr.Dataset]
+    ds_grid : xr.Dataset
         Dataset of NEMO model grid variables.
 
-    ds_domain: xr.Dataset
+    ds_domain : xr.Dataset
         Dataset of NEMO model domain ancillary variables.
 
-    linssh: bool = False
-        Linear free-surface approximation. If True, vertical coordinates are time-independent and given by
-        (e3t_0, e3u_0, e3v_0, e3w_0). If False, vertical coordinates are time-dependent and must be included
-        in grid datasets. Default is False.
+    iperio : bool, optional
+        Zonal periodicity of the domain. Default is False.
 
-    vco_ref: bool = False
-        If True, add reference vertical scale factors and compute reference water column heights from domain files.
+    nftype : str | None, optional
+        Type of north fold lateral boundary condition to apply. Options are 'T' for T-point
+        pivot or 'F' for F-point pivot. Default is None.
+
+    read_mask : bool, optional
+        If True, read NEMO model land/sea mask from domain files. Default is False, meaning
+        masks are computed from top_level and bottom_level domain variables.
+
+    maskcs : bool, optional
+        If True, all closed seas are masked using mask_opensea variables from domain files.
         Default is False.
 
     Returns
     -------
     xr.Dataset
-        Dataset of NEMO model grid variables with grid scale factors appended.
+        Dataset of NEMO model grid variables with land-sea masks appended.
 
     """
     # -- Validate Inputs -- #
@@ -528,12 +539,13 @@ def _add_domain_vars(
             'gridT': xr.Dataset,
             'gridU': xr.Dataset,
             'gridV': xr.Dataset,
-            'gridW': xr.Dataset
+            'gridW': xr.Dataset,
+            'gridF': xr.Dataset
         }
         
     linssh: bool = False
         Linear free-surface approximation. If True, vertical coordinates are time-independent and given by
-        (e3t_0, e3u_0, e3v_0, e3w_0). If False, vertical coordinates are time-dependent and must be included
+        (e3t_0, e3u_0, e3v_0, e3w_0, e3f_0). If False, vertical coordinates are time-dependent and must be included
         in grid datasets. Default is False.
 
     vco : str = "1d"
@@ -782,14 +794,14 @@ def _process_parent(
 
     read_mask : bool = False
         If True, read NEMO model land/sea mask from domain files. Default is False, meaning masks are computed
-        from top_level and bottom_level domain variables. Default is False.
+        from top_level and bottom_level domain variables.
 
     maskcs : bool = False
         If True, all closed seas are masked using mask_opensea variables from domain files. Default is False.
 
     linssh: bool = False
         Linear free-surface approximation. If True, vertical coordinates are time-independent and given by
-        (e3t_0, e3u_0, e3v_0, e3w_0). If False, vertical coordinates are time-dependent and must be included
+        (e3t_0, e3u_0, e3v_0, e3w_0, e3f_0). If False, vertical coordinates are time-dependent and must be included
         in grid datasets. Default is False.
 
     vco : str = "1d"
@@ -940,19 +952,19 @@ def _process_child(
 
     read_mask : bool = False
         If True, read NEMO model land/sea mask from domain files. Default is False, meaning masks are computed
-        from top_level and bottom_level domain variables. Default is False.
+        from top_level and bottom_level domain variables.
 
     maskcs : bool = False
         If True, all closed seas are masked using mask_opensea variables from domain files. Default is False.
 
     nbghost_child : int | None = _DEFAULT_NBGHOST_CHILD
-        Number of ghost cells to remove from the western/southern boundaries of the (grand)child domain.
+        Number of ghost cells to remove from the lateral boundaries (west, east, south, north) of the (grand)child domain.
         Default is 4 (`_DEFAULT_NBGHOST_CHILD`). If None, no ghost cells are removed and the full
         (grand)child domain is used.
 
     linssh: bool = False
         Linear free-surface approximation. If True, vertical coordinates are time-independent and given by
-        (e3t_0, e3u_0, e3v_0, e3w_0). If False, vertical coordinates are time-dependent and must be included
+        (e3t_0, e3u_0, e3v_0, e3w_0, e3f_0). If False, vertical coordinates are time-dependent and must be included
         in grid datasets. Default is False.
 
     vco : str = "1d"
@@ -1124,14 +1136,14 @@ def create_datatree_dict(
         pivot or 'F' for F-point pivot. By default, no north fold lateral boundary condition is applied (None).
     read_mask : bool = False
         If True, read NEMO model land/sea mask from domain files. Default is False, meaning masks are computed from top_level and bottom_level
-        domain variables. Default is False.
+        domain variables.
     maskcs: bool = False
         If True, all closed seas are masked using mask_opensea variables from domain files. Default is False.
     nbghost_child : int | None = _DEFAULT_NBGHOST_CHILD
-        Number of ghost cells to remove from the western/southern boundaries of the (grand)child domain. Default is 4 (`_DEFAULT_NBGHOST_CHILD`).
+        Number of ghost cells to remove from the lateral boundaries (west, east, south, north) of the (grand)child domain. Default is 4 (`_DEFAULT_NBGHOST_CHILD`).
         If None, no ghost cells are removed and the full (grand)child domain is used.
     linssh: bool = False
-        Linear free-surface approximation. If True, vertical coordinates are time-independent and given by (e3t_0, e3u_0, e3v_0, e3w_0). If False, vertical
+        Linear free-surface approximation. If True, vertical coordinates are time-independent and given by (e3t_0, e3u_0, e3v_0, e3w_0, e3f_0). If False, vertical
         coordinates are time-dependent and must be included in grid datasets. Default is False.
     vco : str = "1d"
         Vertical reference variables. Options are '1d' to use 1-dimensional vertical reference coordinates or '3d' to use 3-dimensional vertical reference coordinates (deptht, depthu, depthv, depthw, depthf). Default is '1d'.  

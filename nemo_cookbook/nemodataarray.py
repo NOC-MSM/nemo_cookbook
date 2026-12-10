@@ -275,7 +275,7 @@ class NEMODataArray:
 
         Parameters
         ----------
-        mask : xr.DataArray | NEMODataArray | None
+        mask : xr.DataArray | NEMODataArray | None, optional
             Boolean mask to apply to variable defined on NEMO model grid. Default is None
             meaning only land-sea mask of NEMO parent grid is applied.
         drop : bool, optional
@@ -338,7 +338,7 @@ class NEMODataArray:
             The north fold type (`nftype`) and the nature of grid points (T, U, V, W or F)
             are inferred from the NEMO model grid.
             
-            See `nemo_cookbook.lbc.apply_lbc_nfd` for further details.
+            See `nemo_cookbook.lbc._apply_lbc_nfd` for further details.
 
             Parameters
             ----------
@@ -536,10 +536,10 @@ class NEMODataArray:
         ----------
         dims : list
             Dimensions over which to apply weighted mean (e.g., ['i', 'j']).
-        mask: xr.DataArray, optional
+        mask : xr.DataArray | None, optional
             Boolean mask identifying NEMO model grid points to be included (1)
-            or neglected (0) from integration.
-        skipna : bool | None
+            or neglected (0) from calculation. Default is None.
+        skipna : bool | None, optional
             If True, skip missing values (as marked by NaN).
             By default, only skips missing values for float dtypes.
 
@@ -553,7 +553,7 @@ class NEMODataArray:
         Area-weighted mean of the sea surface temperature `tos_con` defined on scalar T-points
         in a NEMO model nested child domain:
 
-        >>> nemo["gridT/1_gridT/tos_con"].weighted_mean(dims=["i", "j"], skipna=True)
+        >>> nemo["gridT/1_gridT/tos_con"].weighted_mean(dims=["i1", "j1"], skipna=True)
 
         See Also
         --------
@@ -597,6 +597,7 @@ class NEMODataArray:
             Dimension over which to calculate the finite difference (e.g., 'i', 'j', 'k').
         fillna : bool, optional
             Fill NaN values in NEMODataArray with zeros prior to finite differencing. Default is False.
+
         Returns
         -------
         NEMODataArray
@@ -620,9 +621,9 @@ class NEMODataArray:
         of the global domain is no longer zonally periodic.
 
         Compute the discrete difference of absolute salinity `so_abs` values along the first NEMO
-        nested child domain `k` dimension:
+        nested child domain `k1` dimension:
 
-        >>> nemo['gridT/1_gridT/so_abs'].diff(dim="k")
+        >>> nemo['gridT/1_gridT/so_abs'].diff(dim="k1")
 
         See Also
         --------
@@ -770,10 +771,10 @@ class NEMODataArray:
         Here, the zonal periodicity inherited from the NEMO model grid is automatically set to `False` since a subset
         of the global domain is no longer zonally periodic.
 
-        Compute the discrete difference of absolute salinity `so_abs` values along the first NEMO
-        nested child domain `k` dimension:
+        Compute the derivative of absolute salinity `so_abs` values along the first NEMO
+        nested child domain `k1` dimension:
 
-        >>> nemo['gridT/1_gridT/so_abs'].derivative(dim="k")
+        >>> nemo['gridT/1_gridT/so_abs'].derivative(dim="k1")
 
         See Also
         --------
@@ -1054,10 +1055,10 @@ class NEMODataArray:
         lat_poly : list | np.ndarray
             Latitudes of closed polygon.
         statistic : str
-            Name of the statistic to calculate (e.g., 'mean', 'weighted_mean' 'sum').
+            Name of the statistic to calculate (e.g., 'mean', 'weighted_mean', 'min', 'max', 'sum').
         dims : list
             Dimensions over which to apply statistic (e.g., ['i', 'j']).
-        skipna : bool | None
+        skipna : bool | None, optional
             If True, skip missing values (as marked by NaN). By default, only skips missing values for float dtypes.
 
         Returns
@@ -1074,7 +1075,7 @@ class NEMODataArray:
         >>> nemo["gridT/1_gridT/tos_con"].masked_statistic(lon_poly=lon_poly,
         ...                                                lat_poly=lat_poly,
         ...                                                statistic="weighted_mean",
-        ...                                                dims=["i", "j"]
+        ...                                                dims=["i1", "j1"]
         ...                                                )
 
         See Also
@@ -1142,8 +1143,9 @@ class NEMODataArray:
         Parameters
         ----------
         to : str
-            Suffix of neighbouring horizontal NEMO model grid to linear interpolate
-            variable to. Options are 'T', 'U', 'V', 'F'.
+            Suffix of neighbouring horizontal NEMO model grid to linearly interpolate
+            variable to. Supported source -> target pairs are: 'T' -> 'U', 'V', 'F';
+            'U' -> 'T', 'V'; and 'V' -> 'T', 'U'.
 
         Returns
         -------
@@ -1259,7 +1261,7 @@ class NEMODataArray:
         Examples
         --------
         Transform the conservative temperature variable `thetao_con` defined in a
-        NEMO model parent domain from it's native 75 unevenly-spaced z-levels to
+        NEMO model parent domain from its native 75 unevenly-spaced z-levels to
         regularly spaced z-levels at 200 m intervals:
 
         >>> e3t_target = xr.DataArray(np.repeat(200.0, 30), dims=['k_new'])
@@ -1268,7 +1270,7 @@ class NEMODataArray:
 
         See Also
         --------
-        transform_to
+        interp_to
         """
         # -- Validate Input -- #
         if e3_new.dims != ("k_new",) or (e3_new.ndim != 1):
@@ -1509,7 +1511,7 @@ class NEMODataArray:
         for transformation to xESMF-compatible datasets.
 
         Users can use interp_to(to='T') to linearly interpolate NEMO variables defined
-        on neighbouring U/V/F-grids to T-grids prior to creating an xESMF-compatible
+        on neighbouring U/V-grids to T-grids prior to creating an xESMF-compatible
         dataset.
 
         Parameters

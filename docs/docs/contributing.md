@@ -17,7 +17,7 @@ We welcome contributions from the community to help us support the reproducible 
 
 To get started with contributing to **NEMO Cookbook**, please follow the steps below:
 
-#### 1. Create an account on [**GitHub**]([https://github.com/]) if you do not already have one.
+#### 1. Create an account on [**GitHub**](https://github.com/) if you do not already have one.
 
 #### 2. Raise an Issue in the NEMO Cookbook GitHub repository [**here**](https://github.com/NOC-MSM/nemo_cookbook/issues).
 
@@ -51,9 +51,9 @@ To get started, you'll need to follow these steps:
 
 All done! You're now ready to get started contributing to NEMO Cookbook.
 
-A poweful feature of **Pixi** is its ability to manage multiple environments and define routine development tasks via the `pixi.toml` file.
+A powerful feature of **Pixi** is its ability to manage multiple environments and define routine development tasks via the `pixi.toml` file.
 
-Using the `pixi task list` command, we can see see the following tasks are available:
+Using the `pixi task list` command, we can see the following tasks are available:
 
 ```
 Tasks that can run on this machine:
@@ -106,7 +106,7 @@ pixi run test
 
 #### 9. Commit all your changes with clear and descriptive commit messages.
 
-#### 10 . Document your changes in the User Guide and How To.. sections of the documentation where applicable.
+#### 10. Document your changes in the User Guide and How To... sections of the documentation where applicable.
 
 #### 11. Push your finalised changes to your forked repository.
 
