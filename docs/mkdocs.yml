@@ -95,6 +95,7 @@ nav:
       - Barotropic Stream Functions: recipe_barotropic_sf.ipynb
       - Ocean Heat Content: recipe_heat_content.ipynb
       - Mixed Layer Heat Content: recipe_mixed_layer_heat_content.ipynb
+      - Potential Energy Anomaly: recipe_potential_energy_anomaly.ipynb
       - Regional Masked Statistics: recipe_masked_stats.ipynb
       - Sea Ice Diagnostics: recipe_sea_ice.ipynb
       - Volume Census in T-S Space: recipe_volume_census.ipynb
