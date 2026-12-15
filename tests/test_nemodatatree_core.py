@@ -251,6 +251,32 @@ class TestClipGrid():
         assert nemo_clipped[grid][f"gphi{grid_suffix}"].min() >= bbox[2]
         assert nemo_clipped[grid][f"gphi{grid_suffix}"].max() <= bbox[3]
 
+        # Expect land-sea masks to remain boolean:
+        assert nemo_clipped[grid][f"{grid_suffix}mask"].dtype == bool
+        assert nemo_clipped[grid][f"{grid_suffix}maskutil"].dtype == bool
+
+    @pytest.mark.parametrize("grid", ["gridT", "gridU", "gridV", "gridW", "gridF"])
+    def test_clip_grid_read_int8_mask(self, grid, example_regional_nemodatatree):
+        # -- Construct NEMODataTree from domain_cfg with int8 masks (as written by NEMO) -- #
+        ds_domcfg = example_regional_nemodatatree.to_domain_cfg(dom=".", vco_ref=False)
+        for var in ds_domcfg.data_vars:
+            if "mask" in var:
+                ds_domcfg[var] = ds_domcfg[var].astype(np.int8)
+
+        nemo = NEMODataTree.from_datasets(datasets={"parent": {"domain": ds_domcfg}}, read_mask=True)
+        grid_suffix = grid[-1].lower()
+        mask = nemo[grid][f"{grid_suffix}mask"]
+        assert mask.dtype == bool
+
+        # -- Verify land-sea masks remain boolean & are False outside bbox -- #
+        bbox = (40, 62, -50, -32)
+        nemo_clipped = nemo.clip_grid(grid=grid, bbox=bbox)
+        mask_clipped = nemo_clipped[grid][f"{grid_suffix}mask"]
+        assert mask_clipped.dtype == bool
+        assert nemo_clipped[grid][f"{grid_suffix}maskutil"].dtype == bool
+        assert mask_clipped.sum() > 0
+        assert mask_clipped.sum() <= mask.sum()
+
 class TestClipDomain():
     @pytest.mark.parametrize("bbox", [[0, 1, 0, 2], (0, 1), "0 1 2 3"])
     def test_bbox_type(self, bbox, example_global_nemodatatree):

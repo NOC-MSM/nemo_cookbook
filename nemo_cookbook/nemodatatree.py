@@ -1508,9 +1508,10 @@ class NEMODataTree(xr.DataTree):
                                })
                         )
 
+        # Restore integer & boolean (e.g., land-sea mask) dtypes promoted by .where():
         d_dtypes = {var: self[grid][var].dtype for var in self[grid].dataset.data_vars}
         for var, dtype in d_dtypes.items():
-            if dtype in [np.int32, np.int64, bool]:
+            if np.issubdtype(dtype, np.integer) or np.issubdtype(dtype, np.bool_):
                 grid_clipped[var] = grid_clipped[var].fillna(0).astype(dtype)
 
         if bbox != (-180, 180, -90, 90):
