@@ -1307,7 +1307,7 @@ class NEMODataTree(xr.DataTree):
 
         >>> nemo.divergence(dom=".", uv_vars=["uo", "vo"])
 
-        Note, `uv_vars` expects a list of the `i` and `j` components of the vector
+        where `uv_vars` expects a list of the `i` and `j` components of the vector
         field, respectively.
 
         See Also
@@ -1385,8 +1385,12 @@ class NEMODataTree(xr.DataTree):
 
         >>> nemo.curl(dom="2", uv_vars=["uo", "vo"])
 
-        Note, `uv_vars` expects a list of the `i` and `j` components of the vector field,
+        where `uv_vars` expects a list of the `i` and `j` components of the vector field,
         respectively.
+
+        For north folding NEMO parent domains, the northernmost F-point row is filled
+        using the north fold lateral boundary condition applied to the `i` component of
+        the vector field.
 
         See Also
         --------
@@ -1423,7 +1427,8 @@ class NEMODataTree(xr.DataTree):
         e1f_e2f = self.cell_area(grid=grid_paths["gridF"], dim="k")
 
         # -- Calculate vertical component of the curl on F-points -- #
-        result = ((nda_j * e2v).diff(dim=i_name) - (nda_i * e1u).diff(dim=j_name))
+        # Here, (u * e1u) is a vector component (psgn = -1) across the north fold:
+        result = ((nda_j * e2v).diff(dim=i_name) - (nda_i * e1u).diff(dim=j_name, psgn=-1))
         curl =  result.masked * (1 / e1f_e2f)
 
         # -- Update NEMODataArray properties -- #

@@ -340,7 +340,10 @@ class NEMODataArray:
             
             The north fold type (`nftype`) and the nature of grid points (T, U, V, W or F)
             are inferred from the NEMO model grid.
-            
+
+            The variable must span the full i-dimension of the NEMO model grid and include
+            its northernmost j-row.
+
             See `nemo_cookbook.lbc._apply_lbc_nfd` for further details.
 
             Parameters
@@ -370,6 +373,11 @@ class NEMODataArray:
             U-points in a NEMO model parent domain:
 
             >>> nemo['gridU/uo'].add_halos(psgn=-1, ihls=2)
+
+            Add 1 halo point to sea surface temperature `tos_con` defined on
+            T-points north of j=100 in a NEMO model parent domain:
+
+            >>> nemo['gridT/tos_con'].sel(j=slice(100, None)).add_halos(psgn=1)
             """
             # -- Validate Inputs -- #
             if self._nftype is None:
@@ -385,11 +393,17 @@ class NEMODataArray:
             for dim in (self.i_name, self.j_name):
                 if dim not in self._da.dims:
                     raise ValueError(f"variable must have dimension '{dim}' to apply north fold LBC.")
-                if self._da.coords[dim].size != self._tree[self._grid].coords[dim].size:
-                    raise ValueError(
-                        f"variable must span the full '{dim}' dimension of NEMO model grid '{self._grid}' "
-                        "to add halo grid points."
-                    )
+            # North fold requires full i-dimension (zonal mirroring) & northernmost j-row:
+            if self._da.coords[self.i_name].size != self._tree[self._grid].coords[self.i_name].size:
+                raise ValueError(
+                    f"variable must span the full '{self.i_name}' dimension of NEMO model grid '{self._grid}' "
+                    "to add halo grid points."
+                )
+            if self._da.coords[self.j_name][-1] != self._tree[self._grid].coords[self.j_name][-1]:
+                raise ValueError(
+                    f"variable must include the northernmost '{self.j_name}' row of NEMO model grid "
+                    f"'{self._grid}' to add north fold halo grid points."
+                )
 
             # -- Apply north fold LBC & return xarray.DataArray -- #
             result = _apply_lbc_nfd(
@@ -588,21 +602,32 @@ class NEMODataArray:
     def diff(
         self,
         dim: str,
+        psgn: int | None = None,
     ) -> Self:
         """
         Calculate the discrete difference of a variable along a given dimension
         (e.g., 'i', 'j', 'k') of a NEMO model grid.
 
+        The sign of the variable across the north fold (`psgn`) is ignored for
+        regional or child domains, other dimensions and V/F-point variables.
+
         Parameters
         ----------
         dim : str
             Dimension over which to calculate the finite difference (e.g., 'i', 'j', 'k').
+        psgn : int | None, optional
+            Sign of the variable across the north fold, used only to fill the northernmost
+            V/F-point row when differencing T/U/W-point variables along the j-dimension of
+            a NEMO parent domain. Options are 1 for scalars (e.g., tracers) and -1 for
+            vector components (e.g., velocities).
+
         Returns
         -------
         NEMODataArray
-            Discrete difference of variable defined on a new NEMO model grid. For example, the
-            discrete difference along the i-dimension of a scalar variable defined on a T-grid
-            returns a NEMODataArray defined on the U-grid. 
+            Discrete difference of variable defined on a new NEMO model grid.
+            For example, the discrete difference along the i-dimension of a
+            scalar variable defined on a T-grid returns a NEMODataArray defined
+            on the U-grid. 
 
         Examples
         --------
@@ -624,6 +649,12 @@ class NEMODataArray:
 
         >>> nemo['gridT/1_gridT/so_abs'].diff(dim="k1")
 
+        Compute the difference of sea surface temperature `tos_con` values along the `j`
+        dimension of a north folding NEMO parent domain, filling the northernmost V-point
+        row using the north fold lateral boundary condition for scalar variables:
+
+        >>> nemo['gridT/tos_con'].diff(dim="j", psgn=1)
+
         See Also
         --------
         derivative
@@ -637,6 +668,8 @@ class NEMODataArray:
             raise KeyError(
                 f"dimension '{dim}' not found in {self.name or 'unnamed'} dimensions {self.dims}."
             )
+        if psgn is not None and (isinstance(psgn, bool) or psgn not in (1, -1)):
+            raise ValueError("psgn must be 1 (scalar), -1 (vector component) or None.")
 
         # -- Get NEMO model grid properties -- #
         grid_paths = self._tree._get_grid_paths(dom=self._dom)
@@ -644,6 +677,13 @@ class NEMODataArray:
         is_subset = bool(
             self._da.coords[dim][0] != self._tree[self._grid].coords[dim][0]
             )
+        # Determine if north fold halo is required for forward j-difference:
+        apply_nfd = (
+            (psgn is not None)
+            and (dim == self.j_name)
+            and (self._nftype is not None)  # None for regional / child domains.
+            and bool(self._da.coords[self.j_name][-1] == self._tree[self._grid].coords[self.j_name][-1])
+        )
 
         # -- Calculate 1st-order discrete difference -- #
         # Apply land-sea mask on source grid, filling masked elements -> 0:
@@ -686,7 +726,17 @@ class NEMODataArray:
             match self._grid_suffix:
                 case "t" | "u" | "w":
                     # T/U/W-grids located at j = 1, 2 ... Nj
-                    result = da.shift({self.j_name: -1}) - da
+                    if apply_nfd:
+                        # Add north fold halo row [j=Nj+1] & drop zonal halo columns:
+                        da_nf = (self.apply_mask(mask=None, value=0, drop=False)
+                                 .add_halos(psgn=psgn, ihls=1)
+                                 .isel({self.i_name: slice(1, -1)})
+                                 )
+                        # Drop north fold halo row following difference:
+                        result = (da_nf.shift({self.j_name: -1}) - da_nf).isel({self.j_name: slice(None, -1)})
+                    else:
+                        # Fill final V/F-point [j=Nj+0.5] -> NaN:
+                        result = da.shift({self.j_name: -1}) - da
                     result.coords[self.j_name] = result.coords[self.j_name] + 0.5
                 case "v" | "f":
                     # V/F-grids located at j = 1.5, 2.5 ... Nj+0.5
@@ -733,6 +783,7 @@ class NEMODataArray:
     def derivative(
         self,
         dim: str,
+        psgn: int | None = None,
     ) -> Self:
         """
         Calculate the derivative of a variable along a given dimension
@@ -742,6 +793,11 @@ class NEMODataArray:
         ----------
         dim : str
             Dimension over which to calculate the derivative (e.g., 'i', 'j', 'k').
+        psgn : int | None, optional
+            Sign of the variable across the north fold, used only to fill the northernmost
+            V/F-point row when differentiating T/U/W-point variables along the j-dimension
+            of a NEMO parent domain. Options are 1 for scalars (e.g., tracers) and -1 for vector components (e.g., velocities). Default is None, meaning the northernmost
+            V/F-point row is NaN. See `diff` for further details.
 
         Returns
         -------
@@ -755,13 +811,11 @@ class NEMODataArray:
 
         >>> nemo['gridT/tos_con'].derivative(dim="j")
 
-        Compute the derivative of sea surface temperature `tos_con` values along a regional subset of a global,
-        zonally periodic domain NEMO parent domain `i` dimension:
+        Compute the derivative of sea surface temperature `tos_con` values along a regional subset of a global, zonally periodic domain NEMO parent domain `i` dimension:
 
         >>> nemo['gridT/tos_con'].sel(i=slice(10, 80)).derivative(dim="i")
 
-        Here, the zonal periodicity inherited from the NEMO model grid is automatically set to `False` since a subset
-        of the global domain is no longer zonally periodic.
+        Here, the zonal periodicity inherited from the NEMO model grid is automatically set to `False` since a subset of the global domain is no longer zonally periodic.
 
         Compute the derivative of absolute salinity `so_abs` values along the first NEMO
         nested child domain `k1` dimension:
@@ -799,7 +853,7 @@ class NEMODataArray:
             ) from e
 
         # Calculate 1st-finite difference along dimension:
-        da = self.diff(dim=dim)
+        da = self.diff(dim=dim, psgn=psgn)
 
         # Calculate derivative (i.e., diff(var) / e{1/2/3}{t/u/v/w}):
         if dim in [self.k_name]:
