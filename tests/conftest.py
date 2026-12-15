@@ -439,8 +439,9 @@ def example_regional_nemodatatree() -> NEMODataTree:
                                     )
                     )
     # Define land-sea mask as U-points:
+    # NOTE: U/F masks follow NEMO dom_msk: umask(i) = tmask(i) * tmask(i+1).
     nemo["gridU"]["umask"][:, [0, -1], :] = False
-    nemo["gridU"]["umask"][:, :, [0, -1]] = False
+    nemo["gridU"]["umask"][:, :, [0, -2, -1]] = False
     nemo["gridU"]["umask"][:, 1, 3:6] = False
     # Add umaskutil:
     nemo["gridU"]["umaskutil"] = nemo["gridU"]["umask"].isel(k=0).copy()
@@ -524,7 +525,7 @@ def example_regional_nemodatatree() -> NEMODataTree:
     # Define land-sea mask as F-points:
     nemo["gridF"]["fmask"][:, 0, :] = False
     nemo["gridF"]["fmask"][:, -2:, :] = False
-    nemo["gridF"]["fmask"][:, :, [0, -1]] = False
+    nemo["gridF"]["fmask"][:, :, [0, -2, -1]] = False
     nemo["gridF"]["fmask"][:, 1, 3:6] = False
     # Add fmaskutil:
     nemo["gridF"]["fmaskutil"] = nemo["gridF"]["fmask"].isel(k=0).copy()

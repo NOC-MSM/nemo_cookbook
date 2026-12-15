@@ -267,6 +267,7 @@ class NEMODataArray:
     def apply_mask(
         self,
         mask: xr.DataArray | NEMODataArray | None = None,
+        value: float | None = None,
         drop: bool = False
     ) -> Self:
         """
@@ -278,6 +279,8 @@ class NEMODataArray:
         mask : xr.DataArray | NEMODataArray | None, optional
             Boolean mask to apply to variable defined on NEMO model grid. Default is None
             meaning only land-sea mask of NEMO parent grid is applied.
+        value : float | None, optional
+            Value to use where mask elements are False. Default is None meaning fill with NaNs.
         drop : bool, optional
             If True, coordinate labels that only correspond to False values of the condition
             are dropped from the result. Default is False.
@@ -320,7 +323,7 @@ class NEMODataArray:
                           )
             mask = mask.load()
 
-        result = self._da.where(cond=mask, drop=drop)
+        result = self._da.where(cond=mask, other=value, drop=drop)
 
         return self._wrap(result)
 
@@ -585,7 +588,6 @@ class NEMODataArray:
     def diff(
         self,
         dim: str,
-        fillna: bool = False,
     ) -> Self:
         """
         Calculate the discrete difference of a variable along a given dimension
@@ -595,9 +597,6 @@ class NEMODataArray:
         ----------
         dim : str
             Dimension over which to calculate the finite difference (e.g., 'i', 'j', 'k').
-        fillna : bool, optional
-            Fill NaN values in NEMODataArray with zeros prior to finite differencing. Default is False.
-
         Returns
         -------
         NEMODataArray
@@ -638,34 +637,30 @@ class NEMODataArray:
             raise KeyError(
                 f"dimension '{dim}' not found in {self.name or 'unnamed'} dimensions {self.dims}."
             )
-        if not isinstance(fillna, bool):
-            raise TypeError(
-                "`fillna` must be specified as a boolean. Default is False."
-            )
 
         # -- Get NEMO model grid properties -- #
         grid_paths = self._tree._get_grid_paths(dom=self._dom)
+        # Determine if variable is a subset of the NEMO model grid:
+        is_subset = bool(
+            self._da.coords[dim][0] != self._tree[self._grid].coords[dim][0]
+            )
 
         # -- Calculate 1st-order discrete difference -- #
-        if fillna:
-            da = self.masked.data.fillna(value=0)
-        else:
-            da = self.masked.data
+        # Apply land-sea mask on source grid, filling masked elements -> 0:
+        da = self.apply_mask(mask=None, value=0, drop=False).data
 
         if dim == self.k_name:
             match self._grid_suffix:
                 case "w":
                     # W-grid located at k = 0.5, 1.5 ... Nk-0.5
-                    result = da.diff(dim=self.k_name, n=1, label="lower")
                     # Fill final T-point [k=Nk] -> NaN:
-                    result = result.pad({self.k_name: (0, 1)}, constant_values=np.nan)
+                    result = da.shift({self.k_name: -1}) - da
                     result.coords[self.k_name] = (result.coords[self.k_name] + 0.5).astype(int)
                 case _:
                     # T/U/V/F-grids located at k = 1, 2 ... Nk
-                    result = da.diff(dim=self.k_name, n=1, label="lower")
                     # Fill initial W-point [k=0.5] -> NaN:
-                    result = result.pad({self.k_name: (1, 0)}, constant_values=np.nan)
-                    result.coords[self.k_name] = (result.coords[self.k_name].fillna(0) + 0.5)
+                    result = da - da.shift({self.k_name: 1})
+                    result.coords[self.k_name] = result.coords[self.k_name] - 0.5
 
         elif dim == self.i_name:
             match self._grid_suffix:
@@ -680,12 +675,12 @@ class NEMODataArray:
                     # U/F-grids located at i = 1.5, 2.5 ... Ni+0.5
                     if self.iperio:
                         result = da - da.roll({self.i_name: 1})
-                        result.coords[self.i_name] = result.coords[self.i_name] - 0.5
                     else:
-                        # Fill initial U/F-point [i=0.5] -> NaN or 0:
-                        result = da.pad({self.i_name: (1, 0)}, constant_values=0)
-                        result = result.diff(dim=self.i_name, n=1, label="lower")
-                        result.coords[self.i_name] = (result.coords[self.i_name].fillna(0.5) + 0.5).astype(int)
+                        # Fill U/F-point outside full domain [i=0.5] -> 0 | Fill outside subset domain -> NaN:
+                        fill = np.nan if is_subset else 0
+                        result = da - da.shift({self.i_name: 1}, fill_value=fill)
+
+                    result.coords[self.i_name] = (result.coords[self.i_name] - 0.5).astype(int)
 
         elif dim == self.j_name:
             match self._grid_suffix:
@@ -695,10 +690,10 @@ class NEMODataArray:
                     result.coords[self.j_name] = result.coords[self.j_name] + 0.5
                 case "v" | "f":
                     # V/F-grids located at j = 1.5, 2.5 ... Nj+0.5
-                    # Fill initial V/F-point [j=0.5] -> NaN or 0:
-                    result = da.pad({self.j_name: (1, 0)}, constant_values=0)
-                    result = result.diff(dim=self.j_name, n=1, label="lower")
-                    result.coords[self.j_name] = (result.coords[self.j_name].fillna(0.5) + 0.5).astype(int)
+                    # Fill V/F-point outside full domain [j=0.5] -> 0 | Fill outside subset domain -> NaN:
+                    fill = np.nan if is_subset else 0
+                    result = da - da.shift({self.j_name: 1}, fill_value=fill)
+                    result.coords[self.j_name] = (result.coords[self.j_name] - 0.5).astype(int)
         else:
             raise ValueError(f"Invalid dimension {dim}. Dimension must be one of (i{self._dom}, j{self._dom}, k{self._dom}).")
 
@@ -728,7 +723,7 @@ class NEMODataArray:
         result = result.assign_coords(new_coords)
         result.name = f"diff_{dim}({self.name})"
 
-        # -- Apply land-sea mask & return NEMODataArray -- #
+        # -- Apply land-sea mask on result grid & return NEMODataArray -- #
         new_grid = f"{self._grid.replace(self._grid[-1], new_grid_suffix.upper())}"
         result = NEMODataArray(da=result, tree=self._tree, grid=new_grid)
         result = result.masked
@@ -738,7 +733,6 @@ class NEMODataArray:
     def derivative(
         self,
         dim: str,
-        fillna: bool = False,
     ) -> Self:
         """
         Calculate the derivative of a variable along a given dimension
@@ -748,8 +742,6 @@ class NEMODataArray:
         ----------
         dim : str
             Dimension over which to calculate the derivative (e.g., 'i', 'j', 'k').
-        fillna : bool, optional
-            Fill NaN values in NEMODataArray with zeros prior to finite differencing. Default is False.
 
         Returns
         -------
@@ -789,12 +781,7 @@ class NEMODataArray:
             raise KeyError(
                 f"dimension '{dim}' not found in {self.name or 'unnamed'} dimensions {self.dims}."
             )
-        if not isinstance(fillna, bool):
-            raise TypeError(
-                "`fillna` must be specified as a boolean. Default is False."
-            )
 
-            
         # -- Calculate 1st-discrete derivative along dimension -- #
         # Determine NEMO model grid type and scale factors for derivative:
         new_grid_suffix, _, new_grid_weights = _NEMO_DIFF_MAP[(self._grid_suffix.upper(),
@@ -812,7 +799,7 @@ class NEMODataArray:
             ) from e
 
         # Calculate 1st-finite difference along dimension:
-        da = self.diff(dim=dim, fillna=fillna)
+        da = self.diff(dim=dim)
 
         # Calculate derivative (i.e., diff(var) / e{1/2/3}{t/u/v/w}):
         if dim in [self.k_name]:
