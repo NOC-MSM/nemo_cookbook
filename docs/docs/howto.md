@@ -303,7 +303,7 @@ nemo["gridT/tos_con"].sel(i=slice(10, 100)).derivative(dim="i")
 
 Note, the zonal periodicity inherited from the NEMO model grid is automatically set to `False` since the selected subset of the global domain is no longer zonally periodic.
 
-Both the `.diff()` and `.derivative()` methods provide flexibility on how to handle NaN values using the `fillna` argument. By default, `fillna=False`, meaning that NaN values are not filled with zeros prior to performing finite difference operations. However, in the case of velocity variables this may be inappropriate in the vicinity of coastlines and users may prefer to use `fillna=True` to impose zero-magnitude velocity components along land-sea boundaries prior to calculating derivatives. 
+Both the `.diff()` and `.derivative()` methods handle land-sea boundaries in the same way as NEMO: values at land points are set to zero using the land-sea mask of the source grid before differencing, and the land-sea mask of the target grid is then applied to the result. Any difference involving a land point is therefore returned as NaN, while velocity components on land are treated as zero (e.g., when calculating divergence or curl). Note that NaN values at ocean points are not filled and will propagate through the result.
 
 ### Calculate Vertical Derivative
 

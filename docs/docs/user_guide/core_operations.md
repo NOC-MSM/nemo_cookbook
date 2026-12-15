@@ -246,7 +246,7 @@ nemo["gridT/tos_con"].diff(dim="i")
 
 where the resulting differenced NEMODataArray is defined on **U**-points.
 
-Note that the `.diff()` method includes a `fillna` argument to provide flexibility on how to handle NaN values. By default, `fillna=False`, meaning that NaN values are not filled with zeros prior to performing finite differencing. However, in the case of velocity variables this may be inappropriate in the vicinity of coastlines and users may prefer to use `fillna=True` to impose zero-magnitude velocity components along land-sea boundaries prior to calculating derivatives.
+Note that the `.diff()` method handles land-sea boundaries in the same way as NEMO. Values at land points are first set to zero using the land-sea mask of the source grid (e.g., `tmask`), then the land-sea mask of the target grid (e.g., `umask`) is applied to the result. Since NEMO defines each velocity-point mask as the product of the adjacent **T**-point masks (e.g., $\mathrm{umask}(i + 1/2) = \mathrm{tmask}(i) \times \mathrm{tmask}(i + 1)$), any difference involving a land point is returned as NaN. For velocity variables, this zero-filling imposes zero-magnitude velocity components on land, so that derived quantities, such as the horizontal divergence, remain defined at coastal **T**-points. Note that NaN values at ocean points (e.g., missing data) are not filled and will propagate through the result.
 
 **Differentiation**
 
