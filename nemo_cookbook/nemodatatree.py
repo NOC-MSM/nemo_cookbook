@@ -2425,7 +2425,7 @@ class NEMODataTree(xr.DataTree):
 
             if vco_ref:
                 # Add reference vertical scale factors and water column heights:
-                var_list.extend([f"e3{grid_suffix}_0", f"h_{grid_suffix}0"])
+                var_list.extend([f"e3{grid_suffix}_0", f"h{grid_suffix}_0"])
 
             for var in var_list:
                 if var in self[grid_paths[f"grid{grid_suffix.upper()}"]].variables:
