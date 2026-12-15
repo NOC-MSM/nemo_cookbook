@@ -348,14 +348,37 @@ class TestNEMODataArrayAddHalos:
         with pytest.raises(ValueError, match="nftype"):
             example_regional_nemodatatree["gridT/e1t"].add_halos(psgn=1)
 
-    @pytest.mark.parametrize("subset", [{"i": slice(1, None)}, {"j": slice(None, -1)}])
-    def test_subset_domain_error(self, subset, example_global_nemodatatree):
+    @pytest.mark.parametrize("subset, match", [
+        # Partial i-dimension -> north fold zonal mirroring undefined:
+        ({"i": slice(1, None)}, "full 'i'"),
+        # Northernmost j-row excluded -> no north fold to apply:
+        ({"j": slice(None, -1)}, "northernmost 'j'"),
+        ])
+    def test_subset_domain_error(self, subset, match, example_global_nemodatatree):
         nda = NEMODataArray(da=example_global_nemodatatree["gridT"]["e1t"].isel(subset),
                             tree=example_global_nemodatatree,
                             grid="gridT",
                             )
-        with pytest.raises(ValueError, match="full"):
+        with pytest.raises(ValueError, match=match):
             nda.add_halos(psgn=1)
+
+    @pytest.mark.parametrize("grid, var, psgn", [
+        ("gridT", "e1t", 1),
+        ("gridU", "e1u", 1),
+        ("gridV", "e1v", -1),
+        ("gridW", "e3w", 1),
+        ("gridF", "fmask", 1),
+    ])
+    @pytest.mark.parametrize("ihls", [1, 2])
+    def test_northern_subset_halos(self, grid, var, psgn, ihls, example_global_nemodatatree):
+        # Test Case: A subset spanning the full i-dimension and including the northernmost
+        # j-row receives identical halos to the full domain, since the north fold only
+        # depends on the northernmost (1 + ihls) rows.
+        nemo = example_global_nemodatatree
+        expected = nemo[f"{grid}/{var}"].add_halos(psgn=psgn, ihls=ihls).isel(j=slice(5, None))
+        result = nemo[f"{grid}/{var}"].isel(j=slice(5, None)).add_halos(psgn=psgn, ihls=ihls)
+
+        xr.testing.assert_identical(result, expected)
 
     def test_bool_negative_sign_error(self, example_global_nemodatatree):
         with pytest.raises(ValueError, match="boolean"):

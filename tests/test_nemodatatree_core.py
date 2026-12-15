@@ -194,6 +194,17 @@ class TestCurl():
         assert isinstance(curl, NEMODataArray)
         assert curl.dims == ("time_counter", "k1", "j1", "i1")
 
+    def test_curl_fold_row_matches_fmask(self, example_ORCA2_nemodatatree):
+        # Test Case: The northernmost F-point row of the curl is finite exactly where
+        # fmaskutil is True (ORCA2 has ocean F-points on the north fold row).
+        # NOTE: 2-D surface velocities (uos, vos) are used since 3-D U -> F differences
+        # require depthf, which is not defined in the ORCA2 NEMODataTree.
+        nemo = example_ORCA2_nemodatatree()
+        curl = nemo.curl(uv_vars=["uos", "vos"]).data.isel(time_counter=0, j=-1)
+        fmask = nemo["gridF/fmaskutil"].isel(j=-1).values
+        assert fmask.sum() > 0
+        np.testing.assert_array_equal(np.isfinite(curl.values), fmask)
+
 class TestClipGrid():
     @pytest.mark.parametrize("bbox", [[0, 1, 0, 2], (0, 1), "0 1 2 3"])
     def test_bbox_type(self, bbox, example_global_nemodatatree):

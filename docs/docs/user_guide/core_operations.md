@@ -246,7 +246,31 @@ nemo["gridT/tos_con"].diff(dim="i")
 
 where the resulting differenced NEMODataArray is defined on **U**-points.
 
-Note that the `.diff()` method includes a `fillna` argument to provide flexibility on how to handle NaN values. By default, `fillna=False`, meaning that NaN values are not filled with zeros prior to performing finite differencing. However, in the case of velocity variables this may be inappropriate in the vicinity of coastlines and users may prefer to use `fillna=True` to impose zero-magnitude velocity components along land-sea boundaries prior to calculating derivatives.
+Note that the `.diff()` method handles land-sea boundaries in the same way as NEMO. Values at land points are first set to zero using the land-sea mask of the source grid (e.g., `tmask`), then the land-sea mask of the target grid (e.g., `umask`) is applied to the result. Since NEMO defines each velocity-point mask as the product of the adjacent **T**-point masks (e.g., $\mathrm{umask}(i + 1/2) = \mathrm{tmask}(i) \times \mathrm{tmask}(i + 1)$), any difference involving a land point is returned as NaN. For velocity variables, this zero-filling imposes zero-magnitude velocity components on land, so that derived quantities, such as the horizontal divergence, remain defined at coastal **T**-points. Note that NaN values at ocean points (e.g., missing data) are not filled and will propagate through the result.
+
+**North Fold Boundary**
+
+On global parent domains with a north fold lateral boundary condition (`nftype="T"` or `nftype="F"`), a forward difference along the `j`-dimension from **T**, **U** or **W**-points requires values at $j = N_j + 1$ to define the northernmost row of **V** or **F**-points at $j = N_j + 1/2$:
+
+$$\delta_{j + 1/2}[q](N_j) = q(N_j + 1) - q(N_j)$$
+
+Since $q(N_j + 1)$ is located in the north fold halo, which is not stored in a NEMODataTree, the northernmost row of the result is returned as NaN by default.
+
+To fill this row, we can specify the sign of the variable across the north fold using the `psgn` argument, where `psgn=1` for scalar variables (e.g., temperature, salinity) and `psgn=-1` for vector components (e.g., `uo`, `vo`). For example, let's compute the difference of the sea surface temperature variable `tos_con` along the `j`-dimension including the northernmost **V**-point row:
+
+``` py
+nemo["gridT/tos_con"].diff(dim="j", psgn=1)
+```
+
+Here, `.diff()` first adds a single north fold halo row to the variable using `.add_halos()`, before computing the difference across the fold, and then finally excluding the halo row from the result. The halo row is defined using the NEMO north fold lateral boundary condition, where the northernmost rows of the domain are mirrored about the fold (pivoting on either **T** or **F**-points) and multiplied by `psgn`.
+
+Since the sign of a variable across the north fold cannot be inferred from the variable itself, `psgn` is `None` by default and must be specified explicitly. There are some important points to remember when using `psgn`:
+
+- The variable must span the full `i`-dimension of the NEMO model grid, since the north fold maps each `i`-index onto its mirror image across the fold. A `ValueError` is raised for zonal subsets that include the northernmost `j`-row.
+
+- Subsets of a variable truncated to the south are supported, provided they include the northernmost `j`-row (e.g., `nemo["gridT/tos_con"].sel(j=slice(100, None)).diff(dim="j", psgn=1)`).
+
+- `psgn` is ignored for differences that do not cross the north fold, including differences along the `i` or `k`-dimensions, backward differences from **V** or **F**-points, regional or nested child domains (`nftype=None`), and subsets which do not include the northernmost `j`-row.
 
 **Differentiation**
 
@@ -257,8 +281,10 @@ For example, let's compute the derivative of the sea surface temperature variabl
 $$\nabla q\ .\ j = \frac{1}{e_{2}} \delta_{j + 1/2}[q]$$
 
 ``` py
-nemo["gridT/tos_con"].derivative(dim="j")
+nemo["gridT/tos_con"].derivative(dim="j", psgn=1)
 ```
+
+where, as for `.diff()`, the `psgn` argument is used to fill the northernmost **V**-point row in a north folding parent domain. Without `psgn`, this row is returned as NaN.
 
 Alternatively, we can compute the derivative of the sea surface temperature variable `tos_con` along a regional subset of a global, zonally periodic domain NEMO model parent domain `i` dimension:
 
@@ -275,6 +301,42 @@ $$\nabla q\ .\ k = -\frac{1}{e_{3w}} \delta_{k + 1/2}[q]$$
 ``` py
 nemo["gridT/so_abs"].derivative(dim="k")
 ```
+
+**Divergence**
+
+We can calculate the horizontal divergence of a vector field whose `i` and `j` components are defined on **U** and **V**-points, respectively, using the `NEMODataTree.divergence()` method:
+
+$$\chi = \frac{1}{e_{1t}\ e_{2t}\ e_{3t}} \left( \delta_{i}[e_{2u}\ e_{3u}\ u] + \delta_{j}[e_{1v}\ e_{3v}\ v] \right)$$
+
+where $\delta_{i}[q] = q(i + 1/2) - q(i - 1/2)$ is the backward difference from **U** to **T**-points (and similarly for $\delta_{j}$ from **V** to **T**-points).
+
+For example, let's compute the horizontal divergence of the seawater velocity field in the NEMO model parent domain:
+
+``` py
+nemo.divergence(dom=".", uv_vars=["uo", "vo"])
+```
+
+where `uv_vars` is a list of the names of the `i` and `j` components of the vector field, respectively. The resulting NEMODataArray is defined on **T**-points and automatically masked using `tmask`.
+
+Since both differences are backward differences onto **T**-points, the horizontal divergence never requires values from the north fold halo, hence no north fold treatment is required.
+
+**Curl**
+
+We can calculate the vertical component of the curl of a vector field whose `i` and `j` components are defined on **U** and **V**-points, respectively, using the `NEMODataTree.curl()` method:
+
+$$\zeta = \frac{1}{e_{1f}\ e_{2f}} \left( \delta_{i + 1/2}[e_{2v}\ v] - \delta_{j + 1/2}[e_{1u}\ u] \right)$$
+
+where both differences are forward differences onto **F**-points.
+
+For example, let's compute the curl of the surface wind stress in the NEMO model parent domain:
+
+``` py
+nemo.curl(dom=".", uv_vars=["tauuo", "tauvo"])
+```
+
+where, as in the case of `.divergence()`, `uv_vars` is a list of the names of the `i` and `j` components of the vector field, respectively. The resulting NEMODataArray is defined on **F**-points and masked using `fmask`.
+
+For a north folding parent domain, the forward difference $\delta_{j + 1/2}[e_{1u}\ u]$ requires values from the north fold halo to define the northernmost **F**-point row (see **North Fold Boundary** above). Since the `i` component of the vector field is, by definition, a vector component, `.curl()` automatically applies `psgn=-1` to this term, such that the northernmost **F**-point row is filled without the need to specify `psgn`.
 
 **Integration**
 

@@ -1281,7 +1281,6 @@ class NEMODataTree(xr.DataTree):
         self,
         uv_vars: list[str],
         dom: str = ".",
-        fillna: bool = True,
     ) -> xr.DataArray:
         """
         Calculate the horizontal divergence of a vector field defined on NEMO model
@@ -1295,9 +1294,6 @@ class NEMODataTree(xr.DataTree):
         dom : str, optional
             Prefix of NEMO domain in the DataTree (e.g., '1', '2', '3', etc.).
             Default is '.' for the parent domain.
-        fillna : bool, optional
-            Fill NaN values in NEMODataArrays with zeros prior to finite differencing.
-            Default is True.
 
         Returns
         -------
@@ -1311,7 +1307,7 @@ class NEMODataTree(xr.DataTree):
 
         >>> nemo.divergence(dom=".", uv_vars=["uo", "vo"])
 
-        Note, `uv_vars` expects a list of the `i` and `j` components of the vector
+        where `uv_vars` expects a list of the `i` and `j` components of the vector
         field, respectively.
 
         See Also
@@ -1326,10 +1322,6 @@ class NEMODataTree(xr.DataTree):
         if not isinstance(dom, str):
             raise ValueError(
                 "dom must be a string specifying the prefix of a NEMO domain (e.g., '.', '1', '2', etc.)."
-            )
-        if not isinstance(fillna, bool):
-            raise TypeError(
-                "`fillna` must be specified as a boolean. Default is True."
             )
 
         # -- Get NEMO model grid properties -- #
@@ -1354,7 +1346,7 @@ class NEMODataTree(xr.DataTree):
         e1t_e2t_e3t = self.cell_volume(grid=grid_paths["gridT"])
 
         # -- Calculate horizontal divergence on T-points -- #
-        result = ((e2u_e3u * nda_i).diff(dim=i_name, fillna=fillna) + (e1v_e3v * nda_j).diff(dim=j_name, fillna=fillna))
+        result = ((e2u_e3u * nda_i).diff(dim=i_name) + (e1v_e3v * nda_j).diff(dim=j_name))
         divergence = (1 / e1t_e2t_e3t) * result.masked
 
         # -- Update NEMODataArray properties -- #
@@ -1366,7 +1358,6 @@ class NEMODataTree(xr.DataTree):
         self,
         uv_vars: list[str],
         dom: str = ".",
-        fillna: bool = True,
     ) -> xr.DataArray:
         """
         Calculate the vertical component of the curl of a vector field defined on
@@ -1380,9 +1371,6 @@ class NEMODataTree(xr.DataTree):
         dom : str, optional
             Prefix of NEMO domain in the DataTree (e.g., '1', '2', '3', etc.).
             Default is '.' for the parent domain.
-        fillna : bool, optional
-            Fill NaN values in NEMODataArrays with zeros prior to finite differencing.
-            Default is True.
 
         Returns
         -------
@@ -1397,8 +1385,12 @@ class NEMODataTree(xr.DataTree):
 
         >>> nemo.curl(dom="2", uv_vars=["uo", "vo"])
 
-        Note, `uv_vars` expects a list of the `i` and `j` components of the vector field,
+        where `uv_vars` expects a list of the `i` and `j` components of the vector field,
         respectively.
+
+        For north folding NEMO parent domains, the northernmost F-point row is filled
+        using the north fold lateral boundary condition applied to the `i` component of
+        the vector field.
 
         See Also
         --------
@@ -1412,10 +1404,6 @@ class NEMODataTree(xr.DataTree):
         if not isinstance(dom, str):
             raise ValueError(
                 "dom must be a string specifying the prefix of a NEMO domain (e.g., '.', '1', '2', etc.)."
-            )
-        if not isinstance(fillna, bool):
-            raise TypeError(
-                "`fillna` must be specified as a boolean. Default is True."
             )
 
         # -- Get NEMO model grid properties -- #
@@ -1439,7 +1427,8 @@ class NEMODataTree(xr.DataTree):
         e1f_e2f = self.cell_area(grid=grid_paths["gridF"], dim="k")
 
         # -- Calculate vertical component of the curl on F-points -- #
-        result = ((nda_j * e2v).diff(dim=i_name, fillna=fillna) - (nda_i * e1u).diff(dim=j_name, fillna=fillna))
+        # Here, (u * e1u) is a vector component (psgn = -1) across the north fold:
+        result = ((nda_j * e2v).diff(dim=i_name) - (nda_i * e1u).diff(dim=j_name, psgn=-1))
         curl =  result.masked * (1 / e1f_e2f)
 
         # -- Update NEMODataArray properties -- #

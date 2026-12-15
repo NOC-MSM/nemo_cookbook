@@ -247,13 +247,6 @@ class TestNEMODataArrayDiff:
         with pytest.raises(KeyError, match="dimension 'x' not found in"):
             nda.diff(dim="x")
 
-    @pytest.mark.parametrize("fillna_error", ["True", None, 1])
-    def test_fillna_type_error(self, fillna_error, example_global_nemodatatree):
-        nemo = example_global_nemodatatree
-        nda = nemo["gridT/tos_con"]
-        with pytest.raises(TypeError, match=re.escape("`fillna` must be specified as a boolean. Default is False.")):
-            nda.diff(dim="i", fillna=fillna_error)
-
     def test_dim_not_in_2d_var(self, example_global_nemodatatree):
         # Test dimension error -> k not a dimension of the 2-D variable:
         nemo = example_global_nemodatatree
@@ -289,7 +282,7 @@ class TestNEMODataArrayDiff:
     ):
         nemo = _get_nemodatatree(dom_type, example_global_nemodatatree, example_regional_nemodatatree)
         nda = nemo[f"{grid}/{var}"]
-        result = nda.diff(dim=diff_dim, fillna=False)
+        result = nda.diff(dim=diff_dim)
         assert isinstance(result, NEMODataArray)
         assert result.grid_type == expected_grid_suffix
         assert result.name == f"diff_{diff_dim}({var})"
@@ -298,29 +291,31 @@ class TestNEMODataArrayDiff:
         # Test Case: No NaNs at the wraparound column when differencing global (iperio=True) T-grid:
         nemo = example_global_nemodatatree
         nda = nemo["gridT/thetao_con"]
-        result = nda.diff(dim="i", fillna=False)
+        result = nda.diff(dim="i")
         interior_row = result.data.isel(time_counter=0, k=0, j=5)
         assert all(val == pytest.approx(0.0) for val in interior_row.values)
 
     def test_diff_iperio_regional_boundary_nan(self, example_regional_nemodatatree):
-        # Test Case: NaN in (i_end-1) column when differencing regional (iperio=False, fillna=False) T-grid:
+        # Test Case: NaN in (i_end-1) column when differencing regional (iperio=False) T-grid. Land T-points are zero-filled before
+        # differencing, so the NaN at U-point i=9.5 (between wet T[i=9]
+        # and land T[i=10]) must come from the target-grid umask.
         nemo = example_regional_nemodatatree
         nda = nemo["gridT/tos_con"]
-        result = nda.diff(dim="i", fillna=False)
+        result = nda.diff(dim="i")
         interior_row = result.data.sel(j=5)
         val = float(interior_row.isel(time_counter=0, i=-2))
         assert np.isnan(val)
 
-    def test_diff_fillna_regional_boundary(self, example_regional_nemodatatree):
-        # Test Case: No NaN in (i_end-1) column when differencing regional (iperio=False, fillna=True) T-grid:
+    def test_diff_regional_gradient_matches_umask(self, example_regional_nemodatatree):
+        # Test Case: diff_i of tos_con (10 + 1 degC per i-index)
+        # -> +1 degC at wet U-points and NaN exactly where
+        # umaskutil is False (incl. U-points adjacent to land T-points):
         nemo = example_regional_nemodatatree
-        nda = nemo["gridT/tos_con"]
-        result = nda.diff(dim="i", fillna=True)
-        interior_row = result.data.sel(j=5)
-        val = float(interior_row.isel(time_counter=0, i=-2))
-        assert not np.isnan(val)
-        # For gradient field (10 degC + 1 degC along i-dim) -> diff_i(tos_con) = 0 - 18 = -18 since RHS boundary NaN -> 0:
-        assert val == pytest.approx(-18.0, rel=1e-5)
+        result = nemo["gridT/tos_con"].diff(dim="i").data.isel(time_counter=0)
+        umask = nemo["gridU/umaskutil"].sel(i=result["i"], j=result["j"]).values
+        np.testing.assert_array_equal(np.isnan(result.values), ~umask)
+        # Exact in float64 since tos_con values are small integers:
+        np.testing.assert_allclose(result.values[umask], 1.0, rtol=0, atol=1e-12)
 
     @pytest.mark.parametrize("dom_type", ["global", "regional"])
     def test_diff_uniform_field_zero(
@@ -330,10 +325,119 @@ class TestNEMODataArrayDiff:
         nemo = _get_nemodatatree(dom_type, example_global_nemodatatree, example_regional_nemodatatree)
         # Select 0.5m depth uniform (10 degC) field:
         nda = nemo["gridT/thetao_con"].isel(k=0)
-        result = nda.diff(dim="j", fillna=False).data
+        result = nda.diff(dim="j").data
         # Non-NaN values of a uniform (10 degC) field -> diff_j(thetao_con) -> 0:
         non_nan_vals = result.values[~np.isnan(result.values)]
         assert np.allclose(non_nan_vals, 0.0)
+
+    # -- Subset coordinate labels -- #
+    @pytest.mark.parametrize("grid, var, diff_dim, subset, offset", [
+        # Forward differences -> labels shifted by +0.5:
+        ("gridT", "thetao_con", "i", slice(3, 8), 0.5),   # T -> U
+        ("gridT", "thetao_con", "j", slice(3, 8), 0.5),   # T -> V
+        ("gridU", "uo", "j", slice(3, 8), 0.5),           # U -> F
+        ("gridV", "vo", "i", slice(3, 8), 0.5),           # V -> F
+        ("gridW", "wo", "k", slice(1, 4), 0.5),           # W -> T
+        # Backward differences -> labels shifted by -0.5:
+        ("gridT", "thetao_con", "k", slice(1, 4), -0.5),  # T -> W
+        ("gridU", "uo", "i", slice(3, 8), -0.5),          # U -> T
+        ("gridV", "vo", "j", slice(3, 8), -0.5),          # V -> T
+    ])
+    def test_diff_subset_labels(self, grid, var, diff_dim, subset, offset, example_global_nemodatatree):
+        # Test Case: Output labels of a subset not starting at the domain edge are the
+        # input labels +/- 0.5 (i.e., no hard-coded labels at the lower boundary):
+        nemo = example_global_nemodatatree
+        nda = nemo[f"{grid}/{var}"].isel({diff_dim: subset})
+        result = nda.diff(dim=diff_dim)
+        # Exact since labels are half-integers:
+        np.testing.assert_allclose(result.data[diff_dim].values,
+                                   nda.data[diff_dim].values + offset,
+                                   rtol=0, atol=0)
+        assert np.all(np.diff(result.data[diff_dim].values) > 0)
+
+    def test_diff_w_to_t_full_domain_labels(self, example_global_nemodatatree):
+        # Test Case: Regression for W -> T k-labels on the full domain. The final T-point
+        # [k=Nk] must be labelled Nk (previously, a NaN label cast to int gave 0):
+        nemo = example_global_nemodatatree
+        result = nemo["gridW/wo"].diff(dim="k")
+        np.testing.assert_array_equal(result.data["k"].values, nemo["gridT"]["k"].values)
+
+    @pytest.mark.parametrize("grid, var, diff_dim", [
+        ("gridU", "uo", "i"),   # U -> T
+        ("gridV", "vo", "j"),   # V -> T
+    ])
+    def test_diff_backward_subset_first_point_nan(self, grid, var, diff_dim, example_regional_nemodatatree):
+        # Test Case: The first T-point of a backward difference requires a U/V-point outside
+        # the subset, so it is unknown (NaN) rather than differenced against zero:
+        nemo = example_regional_nemodatatree
+        nda = nemo[f"{grid}/{var}"].isel({diff_dim: slice(3, 8)})
+        result = nda.diff(dim=diff_dim).data.isel({diff_dim: 0})
+        assert np.all(np.isnan(result.values))
+
+    # -- North fold (psgn) -- #
+    @pytest.mark.parametrize("psgn_error", [0, 2, 1.5, "1", True])
+    def test_psgn_value_error(self, psgn_error, example_global_nemodatatree):
+        nemo = example_global_nemodatatree
+        nda = nemo["gridT/tos_con"]
+        with pytest.raises(ValueError, match="psgn must be 1"):
+            nda.diff(dim="j", psgn=psgn_error)
+
+    def test_diff_j_fold_row_nan_without_psgn(self, example_ORCA2_nemodatatree):
+        # Test Case: Default (psgn=None) leaves the northernmost V-point row NaN:
+        nemo = example_ORCA2_nemodatatree()
+        result = nemo["gridT/tos"].diff(dim="j").data.isel(j=-1)
+        assert np.all(np.isnan(result.values))
+
+    def test_diff_j_fold_row_matches_vmask(self, example_ORCA2_nemodatatree):
+        # Test Case: With psgn=1, the northernmost V-point row is finite exactly where
+        # vmaskutil is True (ORCA2 has ocean V-points on the north fold row):
+        nemo = example_ORCA2_nemodatatree()
+        result = nemo["gridT/tos"].diff(dim="j", psgn=1).data.isel(time_counter=0, j=-1)
+        vmask = nemo["gridV/vmaskutil"].isel(j=-1).values
+        assert vmask.sum() > 0
+        np.testing.assert_array_equal(np.isfinite(result.values), vmask)
+
+    def test_diff_j_fold_interior_unchanged(self, example_ORCA2_nemodatatree):
+        # Test Case: psgn only modifies the northernmost V-point row:
+        nemo = example_ORCA2_nemodatatree()
+        result = nemo["gridT/tos"].diff(dim="j", psgn=1).data.isel(j=slice(None, -1))
+        expected = nemo["gridT/tos"].diff(dim="j").data.isel(j=slice(None, -1))
+        xr.testing.assert_identical(result, expected)
+
+    def test_diff_j_fold_northern_subset(self, example_ORCA2_nemodatatree):
+        # Test Case: A subset including the northernmost j-row gives identical
+        # results to the full domain (including the north fold row):
+        nemo = example_ORCA2_nemodatatree()
+        result = nemo["gridT/tos"].isel(j=slice(100, None)).diff(dim="j", psgn=1).data
+        expected = nemo["gridT/tos"].diff(dim="j", psgn=1).data.isel(j=slice(100, None))
+        xr.testing.assert_identical(result, expected)
+
+    def test_diff_j_fold_i_subset_error(self, example_global_nemodatatree):
+        # Test Case: north fold requested (psgn given) but i-dimension is a subset -> raise:
+        nemo = example_global_nemodatatree
+        nda = nemo["gridT/tos_con"].isel(i=slice(1, None))
+        with pytest.raises(ValueError, match="full 'i'"):
+            nda.diff(dim="j", psgn=1)
+
+    @pytest.mark.parametrize("grid, var, diff_dim, subset", [
+        # j-subset excluding the northernmost row -> no north fold:
+        ("gridT", "tos", "j", {"j": slice(None, 100)}),
+        # V-point source -> backward j-difference never crosses the north fold:
+        ("gridV", "vos", "j", {}),
+        # i-difference -> handled by zonal periodicity, not the north fold:
+        ("gridT", "tos", "i", {}),
+    ])
+    def test_diff_psgn_ignored_without_fold(self, grid, var, diff_dim, subset, example_ORCA2_nemodatatree):
+        # Test Case: psgn has no effect where the north fold is not required:
+        nemo = example_ORCA2_nemodatatree()
+        nda = nemo[f"{grid}/{var}"].isel(subset)
+        xr.testing.assert_identical(nda.diff(dim=diff_dim, psgn=1).data, nda.diff(dim=diff_dim).data)
+
+    def test_diff_psgn_ignored_regional(self, example_regional_nemodatatree):
+        # Test Case: psgn has no effect for regional domains (nftype=None):
+        nemo = example_regional_nemodatatree
+        nda = nemo["gridT/tos_con"]
+        xr.testing.assert_identical(nda.diff(dim="j", psgn=1).data, nda.diff(dim="j").data)
 
 class TestNEMODataArrayDerivative:
     """
@@ -351,13 +455,6 @@ class TestNEMODataArrayDerivative:
         nda = nemo["gridT/tos_con"]
         with pytest.raises(KeyError, match="dimension 'x' not found in"):
             nda.derivative(dim="x")
-
-    @pytest.mark.parametrize("fillna_error", ["True", None, 1])
-    def test_fillna_type_error(self, fillna_error, example_global_nemodatatree):
-        nemo = example_global_nemodatatree
-        nda = nemo["gridT/tos_con"]
-        with pytest.raises(TypeError, match=re.escape("`fillna` must be specified as a boolean. Default is False.")):
-            nda.derivative(dim="i", fillna=fillna_error)
 
     def test_dim_not_in_2d_var(self, example_global_nemodatatree):
         # Test dimension error -> k not a dimension of the 2-D variable:
@@ -394,7 +491,7 @@ class TestNEMODataArrayDerivative:
     ):
         nemo = _get_nemodatatree(dom_type, example_global_nemodatatree, example_regional_nemodatatree)
         nda = nemo[f"{grid}/{var}"]
-        result = nda.derivative(dim=diff_dim, fillna=False)
+        result = nda.derivative(dim=diff_dim)
         assert isinstance(result, NEMODataArray)
         assert result.grid_type == expected_grid_suffix
         assert result.name == f"d({var})/d{diff_dim}"
@@ -404,7 +501,18 @@ class TestNEMODataArrayDerivative:
         nemo = example_global_nemodatatree
         nda = nemo["gridU/uo"]
         with pytest.raises(KeyError, match=re.escape("NEMO model grid: 'gridUW' does not contain grid scale factor 'e3uw' required to calculate derivatives along the k-dimension.")):
-            nda.derivative(dim="k", fillna=False)
+            nda.derivative(dim="k")
+
+    def test_derivative_j_fold_row(self, example_ORCA2_nemodatatree):
+        # Test Case: psgn is passed through to diff(), so the north fold row of the
+        # derivative equals diff(psgn=1) / e2v and is finite where vmaskutil is True:
+        nemo = example_ORCA2_nemodatatree()
+        result = nemo["gridT/tos"].derivative(dim="j", psgn=1).data
+        expected = nemo["gridT/tos"].diff(dim="j", psgn=1).data / nemo["gridV"]["e2v"]
+        # Identical operations -> agreement to round-off:
+        xr.testing.assert_allclose(result, expected, rtol=1e-12, atol=0)
+        vmask = nemo["gridV/vmaskutil"].isel(j=-1).values
+        np.testing.assert_array_equal(np.isfinite(result.isel(time_counter=0, j=-1).values), vmask)
 
 
 class TestNEMODataArrayIntegral:

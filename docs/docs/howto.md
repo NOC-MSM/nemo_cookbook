@@ -175,6 +175,14 @@ nemo["gridT/thetao_con"].add_halos(psgn=1, ihls=2)
 
 In the example above, the variable `thetao_con` is extended with 2 halo grid-points along both the north fold and zonally periodic lateral boundaries before being returned as an `xarray.DataArray`.
 
+The `psgn` argument defines the sign of the variable across the north fold, where `psgn=1` for scalar variables (e.g., `thetao_con`) and `psgn=-1` for vector components (e.g., `uo`, `vo`).
+
+To add halo grid-points, the variable must span the full `i`-dimension and include the northernmost `j`-row of the NEMO model grid. This means we can also add halos to a subset of a variable truncated to the south:
+
+```python
+nemo["gridT/thetao_con"].sel(j=slice(100, None)).add_halos(psgn=1, ihls=1)
+```
+
 ### Index a NEMODataArray to Match the Dimension Labels of Another (NEMO)DataArray
 
 In addition to the more familiar `.sel()` and `.isel()` label based selection methods, the `.sel_like()` method can be used to index a `NEMODataArray` according to the dimension index labels of another `NEMODataArray` or `xarray.DataArray` as follows:
@@ -295,6 +303,20 @@ For example, to compute the 'meridional' derivative of sea surface temperature `
 nemo["gridT/tos_con"].derivative(dim="j")
 ```
 
+In a north folding parent domain, the northernmost row of the result (defined on **V**-points) requires values from the north fold halo and is therefore returned as NaN by default. To fill this row, we can specify the sign of the variable across the north fold using the `psgn` argument (`psgn=1` for scalar variables, `psgn=-1` for vector components):
+
+```python
+nemo["gridT/tos_con"].derivative(dim="j", psgn=1)
+```
+
+Similarly, to compute the derivative of the zonal wind stress `tauuo` along the `j` dimension, including the northernmost **F**-point row:
+
+```python
+nemo["gridU/tauuo"].derivative(dim="j", psgn=-1)
+```
+
+The `psgn` argument is also available in the `.diff()` method, and is ignored where a difference does not cross the north fold (e.g., along the `i` dimension, or in regional and nested child domains).
+
 Alternatively, to compute the derivative of sea surface temperature `tos_con` along a regional subset of a global, zonally periodic domain NEMO model parent domain `i` dimension:
 
 ```python
@@ -303,7 +325,7 @@ nemo["gridT/tos_con"].sel(i=slice(10, 100)).derivative(dim="i")
 
 Note, the zonal periodicity inherited from the NEMO model grid is automatically set to `False` since the selected subset of the global domain is no longer zonally periodic.
 
-Both the `.diff()` and `.derivative()` methods provide flexibility on how to handle NaN values using the `fillna` argument. By default, `fillna=False`, meaning that NaN values are not filled with zeros prior to performing finite difference operations. However, in the case of velocity variables this may be inappropriate in the vicinity of coastlines and users may prefer to use `fillna=True` to impose zero-magnitude velocity components along land-sea boundaries prior to calculating derivatives. 
+Both the `.diff()` and `.derivative()` methods handle land-sea boundaries in the same way as NEMO: values at land points are set to zero using the land-sea mask of the source grid before differencing, and the land-sea mask of the target grid is then applied to the result. Any difference involving a land point is therefore returned as NaN, while velocity components on land are treated as zero (e.g., when calculating divergence or curl). Note that NaN values at ocean points are not filled and will propagate through the result.
 
 ### Calculate Vertical Derivative
 
@@ -327,6 +349,8 @@ nemo.divergence(dom=".", uv_vars=["uo", "vo"])
 
 where `uv_vars` is a list specifying the names of `i` and `j` vector components, respectively.
 
+The resulting `NEMODataArray` is defined on **T**-points. Since the divergence is calculated using backward differences from **U** and **V**-points onto **T**-points, no north fold treatment is required.
+
 ### Calculate Curl
 
 To calculate the vertical `k` component of the curl of a horizontal vector field, we can use the `.curl()` method.
@@ -337,7 +361,15 @@ For example, to compute the vertical component of the curl of the seawater veloc
 nemo.curl(dom="2", uv_vars=["uo", "vo"])
 ```
 
-where, as in the case of `.divergence()`, the `uv_vars` argument expects a list of the `i` and `j` components of the vector field, respectively.
+where, as in the case of `.divergence()`, the `uv_vars` argument expects a list of the `i` and `j` components of the vector field, respectively. The resulting `NEMODataArray` is defined on **F**-points.
+
+Similarly, to compute the curl of the surface wind stress in the NEMO model parent domain:
+
+```python
+nemo.curl(dom=".", uv_vars=["tauuo", "tauvo"])
+```
+
+In a north folding parent domain, the northernmost **F**-point row is filled automatically using the north fold lateral boundary condition, treating the `i` component of the vector field as a vector component (`psgn=-1`). Therefore, unlike `.diff()` and `.derivative()`, we do not need to specify `psgn` when using `.curl()`.
 
 ### Calculate Integrals
 
