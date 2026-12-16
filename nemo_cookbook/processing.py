@@ -714,7 +714,6 @@ def _process_grid(
     """
     # Define variable names and dimension mappings:
     grid_type = grid[-1].lower()
-    mask_name = f"{label}{grid_type}mask"
 
     # Rename horizontal dimensions of grid:
     data = d_grids[grid].rename_dims({"y": j_name, "x": i_name})
@@ -729,10 +728,6 @@ def _process_grid(
         d_vars.update({f"depth{grid_type}": f"{label}depth{grid_type}"})
     if "nav_lev" in data.dims:
         d_vars.update({"nav_lev": k_name})
-
-    # Rename mask variable:
-    if mask_name in data.data_vars:
-        d_vars.update({mask_name: f"{label}{mask_name}"})
 
     data = data.rename(d_vars)
 

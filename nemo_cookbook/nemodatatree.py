@@ -546,7 +546,7 @@ class NEMODataTree(xr.DataTree):
         nemo["/"].attrs.update({"nftype": nftype, "iperio": iperio})
         for path in nemo._get_grid_paths(dom=".").values():
             nemo[path].attrs.update({"nftype": nftype, "iperio": iperio})
-        nemo.name = name or datatree["/"].attrs.get("name", None)
+        nemo.name = name
 
         # -- Validate NEMO grid node Datasets -- #
         for key in [grid for grid in nemo.groups if grid.startswith("grid")]:
@@ -631,7 +631,7 @@ class NEMODataTree(xr.DataTree):
         nemo["/"].attrs.update({"nftype": nftype, "iperio": iperio})
         for path in nemo._get_grid_paths(dom=".").values():
             nemo[path].attrs.update({"nftype": nftype, "iperio": iperio})
-        nemo.name = name or datatree["/"].attrs.get("name", None)
+        nemo.name = name
 
         # -- Validate NEMO grid node Datasets -- #
         for key in [grid for grid in nemo.groups if grid.startswith("grid")]:
