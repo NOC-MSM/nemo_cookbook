@@ -11,7 +11,7 @@ Ollie Tooth (oliver.tooth@noc.ac.uk)
 """
 
 import re
-from typing import Self
+from typing import Any, Self
 
 import icechunk
 import numpy as np
@@ -1571,8 +1571,7 @@ class NEMODataTree(xr.DataTree):
         Parameters
         ----------
         dom : str
-            Prefix of NEMO domain in the DataTree (e.g., '1', '2', '3', etc.).
-            Default is '.' for the parent domain.
+            Prefix of NEMO domain in the DataTree (e.g., '.', '1', '2', '3', etc.).
         bbox : tuple
             Bounding box to clip to (lon_min, lon_max, lat_min, lat_max).
 
@@ -2280,13 +2279,21 @@ class NEMODataTree(xr.DataTree):
         grid: str,
         vars: list[str],
         values: str,
-        keep_dims: list[str] | None,
         bins: list[list | np.ndarray],
         statistic: str,
-        mask: xr.DataArray | None,
+        keep_dims: list[str] | None = None,
+        mask: xr.DataArray | None = None,
+        method: str | None = "map-reduce",
+        engine: str | None = "numbagg",
+        reindex: bool | None = False,
+        fill_value: Any = None,
+        **kwargs,
     ) -> xr.DataArray:
         """
         Calculate binned statistic of a variable defined on a NEMO model grid.
+
+        Land points are masked using the appropriate land-sea mask of `grid`
+        prior to binning.
 
         Parameters
         ----------
@@ -2297,22 +2304,50 @@ class NEMODataTree(xr.DataTree):
             Names of variable(s) to be grouped in discrete bins.
         values : str
             Name of the values with which to calculate binned statistic.
-        keep_dims : list[str] | None
-            Names of dimensions in values to keep as labels in binned statistic.
         bins : list[list | np.ndarray]
-            Bin edges used to group each of the variables in `vars`.
+            Bin edges used to group each of the variables in `vars`. Each element
+            must be a 1-dimensional sequence of at least two strictly increasing
+            bin edges.
         statistic : str
-            Statistic to calculate (e.g., 'count', 'sum', 'nansum', 'mean', 'nanmean',
-            'max', 'nanmax', 'min', 'nanmin'). See flox.xarray.xarray_reduce for a
-            complete list of aggregation statistics.
-        mask : xr.DataArray | None
-            Boolean mask identifying NEMO model grid points to be included (1)
-            or neglected (0) from calculation.
+            Statistic to calculate. One of 'all', 'any', 'count', 'sum', 'nansum',
+            'prod', 'nanprod', 'mean', 'nanmean', 'max', 'nanmax', 'min', 'nanmin',
+            'var', 'nanvar', 'std', 'nanstd', 'median', 'nanmedian', 'quantile',
+            'nanquantile', 'mode', 'nanmode'. 'median', 'quantile' and 'mode' (and
+            their nan-variants) are only supported for numpy-backed (in-memory)
+            variables. 'quantile' and 'nanquantile' require quantile(s) `q` to be
+            passed as a keyword argument; multiple quantiles require engine='flox'
+            or None.
+        keep_dims : list[str] | None, optional
+            Names of dimensions in values to keep as labels in binned statistic.
+            Default is None.
+        mask : xr.DataArray | None, optional
+            Boolean mask identifying NEMO model grid points to be included (True)
+            or neglected (False) from calculation. Default is None.
+        method : str | None, optional
+            Strategy for reduction of dask arrays ('map-reduce', 'blockwise',
+            'cohorts' or None to use flox heuristics). Default is 'map-reduce'.
+            See flox.xarray.xarray_reduce.
+        engine : str | None, optional
+            Algorithm used to compute grouped reductions on each block ('flox',
+            'numpy', 'numba', 'numbagg' or None to use flox heuristics). Default is
+            'numbagg'.
+        reindex : bool | None, optional
+            Whether to reindex blockwise intermediate results to all bins. Default is
+            False, which reduces memory use at the cost of performance.
+        fill_value : Any, optional
+            Value assigned to empty bins. Default is None, which uses the identity of
+            the reduction: 0 for 'count', 'sum' and 'nansum', 1 for 'prod' and
+            'nanprod', True for 'all', False for 'any' and NaN otherwise.
+        **kwargs
+            Additional keyword arguments passed to flox.xarray.xarray_reduce
+            (e.g., `q` for 'quantile', `ddof` for 'var' and 'std', `skipna`,
+            `min_count`, `dtype`).
 
         Returns
         -------
         xr.DataArray
-            Values of the selected statistic in each bin.
+            Values of the selected statistic in each bin. Binned dimensions are
+            named '{var}_bins' with coordinates given by bin mid-points.
 
         Examples
         --------
@@ -2329,16 +2364,33 @@ class NEMODataTree(xr.DataTree):
         ...                       statistic="nanmean",
         ...                       )
 
+        Compute the 10th and 90th percentiles of depth in each potential density
+        bin for in-memory variables:
+
+        >>> nemo.binned_statistic(grid="gridT",
+        ...                       vars=["sigma0"],
+        ...                       values="deptht",
+        ...                       bins=[sigma0_bins],
+        ...                       statistic="nanquantile",
+        ...                       engine="flox",
+        ...                       q=[0.1, 0.9],
+        ...                       )
+
         See Also
         --------
         NEMODataArray.masked_statistic
         """
         # -- Validate input -- #
+        # Statistic, bins and flox kwargs are validated in compute_binned_statistic().
         grid_keys = list(dict(self.subtree_with_keys).keys())
         if grid not in grid_keys:
             raise KeyError(
                 f"grid '{grid}' not found in available NEMODataTree grids {grid_keys}."
             )
+        if not isinstance(vars, list) or not all(isinstance(var, str) for var in vars):
+            raise TypeError("vars must be a list of variable names (str).")
+        if not isinstance(values, str):
+            raise TypeError("values must be a variable name (str).")
         if any(var not in self[grid].data_vars for var in vars):
             raise KeyError(f"one or more variables {vars} not found in grid '{grid}'.")
         if values not in self[grid].data_vars:
@@ -2348,39 +2400,9 @@ class NEMODataTree(xr.DataTree):
                 raise KeyError(
                     f"one or more dimensions {keep_dims} not found in values '{values}'."
                 )
-        if not all(isinstance(bin, (list, np.ndarray)) for bin in bins):
-            raise ValueError("bins must be a list of lists or numpy arrays.")
-        if statistic not in [
-            "all",
-            "any",
-            "count",
-            "sum",
-            "nansum",
-            "mean",
-            "nanmean",
-            "max",
-            "nanmax",
-            "min",
-            "nanmin",
-            "argmax",
-            "nanargmax",
-            "argmin",
-            "nanargmin",
-            "quantile",
-            "nanquantile",
-            "median",
-            "nanmedian",
-            "mode",
-            "nanmode",
-            "first",
-            "nanfirst",
-            "last",
-            "nanlast",
-        ]:
-            raise ValueError(f"statistic '{statistic}' is not supported.")
         if mask is not None:
             if not isinstance(mask, xr.DataArray):
-                raise ValueError("mask must be an xarray.DataArray.")
+                raise TypeError("mask must be an xarray.DataArray.")
             if mask.dtype != bool:
                 raise TypeError("mask dtype must be boolean.")
             if any(dim not in self[grid].dims for dim in mask.dims):
@@ -2399,6 +2421,11 @@ class NEMODataTree(xr.DataTree):
             bins=bins,
             statistic=statistic,
             mask=mask,
+            method=method,
+            engine=engine,
+            reindex=reindex,
+            fill_value=fill_value,
+            **kwargs,
         )
 
         return result
