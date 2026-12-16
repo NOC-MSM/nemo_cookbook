@@ -308,3 +308,32 @@ class TestCreateDatatreeDictNests():
         nest = {key: value for key, value in self.NEST.items() if key != missing}
         with pytest.raises(KeyError, match=re.escape(f"nests dict '1' is missing required keys ['{missing}'].")):
             processing.create_datatree_dict(d_parent={}, d_child={"1": {}}, nests={"1": nest})
+
+
+class TestAddScaleFactorsAndCoords():
+    @staticmethod
+    def _domain(drop: str | None = None) -> xr.Dataset:
+        """Create a synthetic domain dataset with T-grid scale factors & coordinates."""
+        ds = xr.Dataset({var: (("y", "x"), np.ones((2, 3))) for var in ["e1t", "e2t", "glamt", "gphit"]})
+        ds["gdept_1d"] = ("nav_lev", np.arange(4.0))
+        return ds.drop_vars(drop) if drop is not None else ds
+
+    def test_add_scale_factors_and_coords(self):
+        # -- Verify T-grid scale factors & coordinates are added -- #
+        result = processing._add_scale_factors_and_coords(grid_type="t", ds_grid=xr.Dataset(), ds_domain=self._domain())
+        assert {"e1t", "e2t"}.issubset(result.data_vars)
+        assert {"glamt", "gphit", "deptht"}.issubset(result.coords)
+
+    @pytest.mark.parametrize("var", ["e1t", "e2t", "glamt", "gphit"])
+    def test_missing_scale_factor_or_coord(self, var):
+        # -- Verify KeyError naming the missing domain variable -- #
+        expected_str = "missing required T-grid scale factor or coordinate in domain dataset"
+        with pytest.raises(KeyError, match=re.escape(expected_str)) as exc:
+            processing._add_scale_factors_and_coords(grid_type="t", ds_grid=xr.Dataset(), ds_domain=self._domain(drop=var))
+        assert var in str(exc.value)
+
+    def test_missing_3d_vertical_coord(self):
+        # -- Verify specific KeyError for missing 3-dimensional vertical reference coordinates -- #
+        expected_str = "missing required 3-dimensional vertical reference coordinate 'gdept_0' in domain dataset."
+        with pytest.raises(KeyError, match=re.escape(expected_str)):
+            processing._add_scale_factors_and_coords(grid_type="t", ds_grid=xr.Dataset(), ds_domain=self._domain(), vco="3d")

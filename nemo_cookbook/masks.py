@@ -46,7 +46,8 @@ def _validate_mask_dtype(
     raise TypeError(
         f"'{name}' must have an integer or boolean dtype, found {da.dtype}. "
         "If read from netCDF, xarray may have decoded a _FillValue attribute; "
-        "reopen the domain dataset with mask_and_scale=False."
+        "open the domain dataset with xarray.open_dataset(..., mask_and_scale=False) "
+        "and use NEMODataTree.from_datasets() instead."
     )
 
 
