@@ -277,12 +277,39 @@ class TestClipGrid():
         assert mask_clipped.sum() > 0
         assert mask_clipped.sum() <= mask.sum()
 
+    @pytest.mark.parametrize(
+            "bbox, expected_iperio, expected_nftype",
+            [((-180, 180, -90, 20), True, None),  # All i-columns, excluding north fold.
+             ((-180, 180, 0, 90), True, "T"),  # All i-columns, including north fold.
+             ((-45, 60, -25, 30), False, None),  # Regional subset.
+             ])
+    def test_clip_grid_lbc_attrs(self, bbox, expected_iperio, expected_nftype, example_global_nemodatatree):
+        # -- Verify lateral boundary conditions of clipped grid node -- #
+        nemo_clipped = example_global_nemodatatree.clip_grid(grid="gridT", bbox=bbox)
+        assert nemo_clipped["gridT"].attrs["iperio"] is expected_iperio
+        assert nemo_clipped["gridT"].attrs["nftype"] == expected_nftype
+        assert nemo_clipped["gridT/thetao_con"].nftype == expected_nftype
+        assert nemo_clipped["gridT/thetao_con"].iperio is expected_iperio
+
 class TestClipDomain():
     @pytest.mark.parametrize("bbox", [[0, 1, 0, 2], (0, 1), "0 1 2 3"])
     def test_bbox_type(self, bbox, example_global_nemodatatree):
         # -- Verify ValueError is raised for invalid bbox -- #
         with pytest.raises(ValueError, match=re.escape("bounding box must be a tuple (lon_min, lon_max, lat_min, lat_max).")):
             example_global_nemodatatree.clip_grid(grid="gridT", bbox=bbox)
+
+    @pytest.mark.parametrize(
+            "bbox, expected_iperio, expected_nftype",
+            [((-180, 180, -90, 20), True, None),
+             ((-180, 180, 0, 90), True, "T"),
+             ((-45, 60, -25, 30), False, None),
+             ])
+    def test_clip_domain_lbc_attrs(self, bbox, expected_iperio, expected_nftype, example_global_nemodatatree):
+        # -- Verify all grid nodes share lateral boundary conditions of clipped T-grid -- #
+        nemo_clipped = example_global_nemodatatree.clip_domain(dom=".", bbox=bbox)
+        for grid in ["gridT", "gridU", "gridV", "gridW", "gridF"]:
+            assert nemo_clipped[grid].attrs["iperio"] is expected_iperio
+            assert nemo_clipped[grid].attrs["nftype"] == expected_nftype
 
     @pytest.mark.parametrize("dom_type", ["global", "regional"])
     def test_clip_domain(self, dom_type, example_global_nemodatatree, example_regional_nemodatatree):

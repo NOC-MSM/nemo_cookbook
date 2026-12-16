@@ -1526,11 +1526,21 @@ class NEMODataTree(xr.DataTree):
             if np.issubdtype(dtype, np.integer) or np.issubdtype(dtype, np.bool_):
                 grid_clipped[var] = grid_clipped[var].fillna(0).astype(dtype)
 
-        if bbox != (-180, 180, -90, 90):
-            # Update zonal periodicity of grid node:
-            grid_clipped = grid_clipped.assign_attrs({"iperio": False})
+        # -- Update lateral boundary conditions of grid node -- #
+        # Zonal periodicity requires all i-columns:
+        is_iperio = (i_idx.min() == 0) and (i_idx.max() == self[grid].sizes[ijk_names["i"]] - 1)
+        iperio = self[grid].attrs.get("iperio", False)
 
-        # Update shallow copy of NEMODataTree:
+        # North folding requires the northernmost j-row of the original grid:
+        is_nfolding = j_idx.max() == self[grid].sizes[ijk_names["j"]] - 1
+        nftype = self[grid].attrs.get("nftype", self.attrs.get("nftype") if dom == "." else None)
+
+        grid_clipped = grid_clipped.assign_attrs({
+            "iperio": bool(iperio and is_iperio),
+            "nftype": nftype if (is_iperio and is_nfolding) else None,
+        })
+
+        # -- Update shallow copy of NEMODataTree -- #
         self_copy = self.copy()
         self_copy[grid].dataset = grid_clipped
 
@@ -1596,9 +1606,10 @@ class NEMODataTree(xr.DataTree):
                 if grid_suffix == "t":
                     # Clip shallow copy of NEMODataTree T-grid using lon/lat bbox:
                     self_copy = self.copy().clip_grid(grid=grid, bbox=bbox)
-                    # Store (i, j) coords of bbox on T-grid:
+                    # Store (i, j) coords & lateral boundary conditions of bbox on T-grid:
                     i_bbox = self_copy[grid][i_name]
                     j_bbox = self_copy[grid][j_name]
+                    d_lbc = {key: self_copy[grid].attrs[key] for key in ("iperio", "nftype")}
 
                 else:
                     # Clip adjacent horizontal grid using (i, j) coords of clipped T-grid:
@@ -1612,9 +1623,8 @@ class NEMODataTree(xr.DataTree):
                         case "f":
                             grid_clipped = self[grid].dataset.sel({i_name: i_bbox + 0.5, j_name: j_bbox + 0.5})
 
-                    if bbox != (-180, 180, -90, 90):
-                        # Update zonal periodicity of NEMO model grid:
-                        grid_clipped = grid_clipped.assign_attrs({"iperio": False})
+                    # Update lateral boundary conditions to match clipped T-grid:
+                    grid_clipped = grid_clipped.assign_attrs(d_lbc)
                     # Update shallow copy of NEMODataTree:
                     self_copy[grid].dataset = grid_clipped
 
