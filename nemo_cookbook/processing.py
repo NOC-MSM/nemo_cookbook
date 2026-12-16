@@ -231,6 +231,9 @@ def _check_grid_datasets(d: dict[str, xr.Dataset]) -> dict[str, xr.Dataset]:
             "input dictionary should contain only (str: xarray Dataset) entries."
         )
 
+    # Shallow copy input dictionary & datasets to avoid modifying user inputs:
+    d = {key: ds.copy(deep=False) for key, ds in d.items()}
+
     for key in grid_keys:
         if key not in d.keys():
             # Populate missing NEMO grid with empty xarray.Dataset:
@@ -900,7 +903,8 @@ def _process_parent(
         )
 
     # Define root node inheritable coords & attrs from first non-domain grid.
-    root_name = next(iter([grid for grid in d_parent.keys() if grid != "domain"]))
+    # Default to T-grid when only the domain is provided:
+    root_name = next(iter([grid for grid in d_parent.keys() if grid != "domain"]), "gridT")
     # Handle case where icemod is only non-domain grid:
     root_name = "gridT" if root_name == "icemod" else root_name
     d_root = d_proc_grids[root_name].drop_dims(["j", "i", "k"])
@@ -1128,6 +1132,39 @@ def _process_child(
     return d_out
 
 
+_NEST_KEYS = ("parent", "rx", "ry", "imin", "imax", "jmin", "jmax", "iperio")
+
+
+def _validate_nest(key: str, nests: dict[str, dict]) -> None:
+    """
+    Validate the properties of a NEMO nested (child or grandchild) domain.
+
+    Parameters
+    ----------
+    key : str
+        Number of the nested domain (e.g., '1', '2').
+    nests : dict[str, dict]
+        Dictionary describing the properties of nested domains.
+
+    Raises
+    ------
+    ValueError
+        If the nested domain is not numbered with a single digit (1-9).
+    KeyError
+        If the nested domain or any of its required properties are missing
+        from the nests dictionary.
+    """
+    if str(key) not in [str(n) for n in range(1, 10)]:
+        raise ValueError(
+            f"NEMO nested domain '{key}' must be numbered with a single digit (1-9)."
+        )
+    if key not in nests.keys():
+        raise KeyError(f"nested domain '{key}' not found in nests dict.")
+    missing = [prop for prop in _NEST_KEYS if prop not in nests[key].keys()]
+    if missing:
+        raise KeyError(f"nests dict '{key}' is missing required keys {missing}.")
+
+
 def create_datatree_dict(
     d_parent: dict[str, xr.Dataset] | dict[str, str],
     d_child: dict[str, dict[str, xr.Dataset]] | None = None,
@@ -1191,6 +1228,18 @@ def create_datatree_dict(
     # Define default open_kwargs:
     if open_kwargs is None:
         open_kwargs = {}
+
+    # -- Validate nested domains -- #
+    if (d_child is not None or d_grandchild is not None) and nests is None:
+        raise ValueError(
+            "`nests` dictionary must be provided when defining NEMO child or grandchild domains."
+        )
+    if d_grandchild is not None and d_child is None:
+        raise ValueError(
+            "NEMO grandchild domains require their parent child domains to be defined."
+        )
+    for key in list(d_child or {}) + list(d_grandchild or {}):
+        _validate_nest(key=key, nests=nests)
 
     # -- Assign the parent domain -- #
     d_tree = _process_parent(

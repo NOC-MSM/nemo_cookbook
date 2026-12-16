@@ -135,6 +135,16 @@ class TestNEMODataTreePaths():
         result = NEMODataTree.from_paths(paths=paths)
         assert isinstance(result, NEMODataTree) & isinstance(result, xr.DataTree)
 
+    def test_from_paths_domain_only(self, tmp_path, example_regional_nemodatatree):
+        # -- Write example domain_cfg file -- #
+        domain_path = tmp_path / "domain_cfg.nc"
+        example_regional_nemodatatree.to_domain_cfg(dom=".").to_netcdf(domain_path)
+
+        # -- Verify NEMODataTree is created from only the domain file -- #
+        result = NEMODataTree.from_paths(paths={"parent": {"domain": str(domain_path)}}, read_mask=True)
+        assert isinstance(result, NEMODataTree)
+        assert {"/gridT", "/gridU", "/gridV", "/gridW", "/gridF"}.issubset(set(result.groups))
+
 
 class TestNEMODataTreeDatasets():
     @pytest.mark.parametrize("datasets", [[], None, "invalid"])
@@ -260,6 +270,21 @@ class TestNEMODataTreeDatasets():
         expected_str = "missing required 'mask_opensea' variable in domain dataset."
         with pytest.raises(KeyError, match=re.escape(expected_str)):
             NEMODataTree.from_datasets(datasets=datasets, maskcs=True)
+
+    def test_from_datasets_does_not_mutate_input(self, example_regional_nemodatatree):
+        # -- Create example datasets dict -- #
+        ds_domain = example_regional_nemodatatree.to_domain_cfg(dom=".")
+        ny, nx = ds_domain.sizes["y"], ds_domain.sizes["x"]
+        ds_gridT = xr.Dataset({"tos": (("time_counter", "y", "x"), np.ones((2, ny, nx)))},
+                              coords={"time_counter": np.arange(2)})
+        datasets = {"parent": {"domain": ds_domain, "gridT": ds_gridT}}
+
+        # -- Verify input dict & datasets are unchanged & construction is repeatable -- #
+        result_1 = NEMODataTree.from_datasets(datasets=datasets, read_mask=True)
+        assert set(datasets["parent"].keys()) == {"domain", "gridT"}
+        assert set(datasets["parent"]["gridT"].data_vars) == {"tos"}
+        result_2 = NEMODataTree.from_datasets(datasets=datasets, read_mask=True)
+        assert result_1["gridT"].dataset.identical(result_2["gridT"].dataset)
 
     @pytest.mark.parametrize("read_mask", [True, False])
     @pytest.mark.parametrize("xy_start", [None, 0, 1])

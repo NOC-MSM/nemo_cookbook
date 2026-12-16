@@ -272,3 +272,39 @@ class TestOpenGridDatasets():
         assert isinstance(result, dict)
         assert all(isinstance(ds, xr.Dataset) for ds in result.values())
         assert result.keys() == {'domain', 'gridT', 'gridU', 'gridV', 'gridW', 'gridF'}
+
+
+class TestCreateDatatreeDictNests():
+    NEST = {"parent": "/", "rx": 3, "ry": 3, "imin": 2, "imax": 5, "jmin": 2, "jmax": 5, "iperio": False}
+
+    @pytest.mark.parametrize("d_child, d_grandchild", [({"1": {}}, None), (None, {"2": {}})])
+    def test_missing_nests(self, d_child, d_grandchild):
+        # -- Verify ValueError when nests dict is missing -- #
+        expected_str = "`nests` dictionary must be provided when defining NEMO child or grandchild domains."
+        with pytest.raises(ValueError, match=re.escape(expected_str)):
+            processing.create_datatree_dict(d_parent={}, d_child=d_child, d_grandchild=d_grandchild, nests=None)
+
+    def test_grandchild_without_child(self):
+        # -- Verify ValueError when grandchild domain has no child domain -- #
+        expected_str = "NEMO grandchild domains require their parent child domains to be defined."
+        with pytest.raises(ValueError, match=re.escape(expected_str)):
+            processing.create_datatree_dict(d_parent={}, d_grandchild={"2": {}}, nests={"2": self.NEST})
+
+    @pytest.mark.parametrize("key", ["10", "0", "a"])
+    def test_invalid_nest_number(self, key):
+        # -- Verify ValueError for nested domains not numbered with a single digit (1-9) -- #
+        expected_str = f"NEMO nested domain '{key}' must be numbered with a single digit (1-9)."
+        with pytest.raises(ValueError, match=re.escape(expected_str)):
+            processing.create_datatree_dict(d_parent={}, d_child={key: {}}, nests={key: self.NEST})
+
+    def test_nest_not_found(self):
+        # -- Verify KeyError when nested domain is missing from nests dict -- #
+        with pytest.raises(KeyError, match=re.escape("nested domain '1' not found in nests dict.")):
+            processing.create_datatree_dict(d_parent={}, d_child={"1": {}}, nests={"2": self.NEST})
+
+    @pytest.mark.parametrize("missing", ["parent", "rx", "iperio"])
+    def test_nest_missing_keys(self, missing):
+        # -- Verify KeyError when nests dict is missing required keys -- #
+        nest = {key: value for key, value in self.NEST.items() if key != missing}
+        with pytest.raises(KeyError, match=re.escape(f"nests dict '1' is missing required keys ['{missing}'].")):
+            processing.create_datatree_dict(d_parent={}, d_child={"1": {}}, nests={"1": nest})
