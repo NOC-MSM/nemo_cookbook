@@ -431,6 +431,27 @@ where `vars` is a list of the names of variables to be binned using the bin edge
 
 We can use `keep_dims` to specify the dimension labels of the `values` variable to retain. Here, using `keep_dims=["time_counter"]` will return the total volume of sea water in each potential density bin for each time-slice of available NEMO model output.
 
+Supported statistics are `all`, `any`, `count`, `sum`, `prod`, `mean`, `max`, `min`, `var`, `std`, `median`, `quantile` and `mode` (and their `nan`-prefixed variants). Since statistics are computed over NEMO model grid points without area or volume weighting, we use `statistic="nansum"` of the cell volume `volcello` above, rather than averaging a variable over grid cells of different sizes.
+
+Empty bins are filled with the identity of the chosen statistic (i.e., 0 for `count` and `sum`, 1 for `prod`, and NaN for `mean`, `max` etc.), so potential density classes which contain no sea water above have a total volume of 0 m$^3$. To fill empty bins with a different value, we can use the `fill_value` argument (e.g., `fill_value=np.nan`).
+
+We can customise the [**flox**](https://flox.readthedocs.io/en/latest/) reduction strategy underpinning the `.binned_statistic()` method using the `method`, `engine` and `reindex` arguments, and pass any additional keyword arguments to `flox.xarray.xarray_reduce` (e.g., `q` for quantiles or `ddof` for variances).
+
+For example, to compute the 10th and 90th percentiles of conservative temperature in each potential density bin:
+
+``` py
+nemo.binned_statistic(grid="gridT",
+                      vars=["sigma0"],
+                      values="thetao_con",
+                      bins=[sigma0_bins],
+                      statistic="nanquantile",
+                      engine="flox",
+                      q=[0.1, 0.9],
+                      )
+```
+
+where `engine="flox"` is required to compute multiple quantiles. Note that `median`, `quantile` and `mode` statistics are only supported for variables loaded into memory (i.e., numpy-backed variables rather than dask-backed variables).
+
 ## **Transformations**
 
 When performing computations using NEMO Cookbook, we often need to transform one or more NEMODataArrays to a neighbouring horizontal grid or a new vertical grid using interpolation.  
