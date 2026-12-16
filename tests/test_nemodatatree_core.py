@@ -919,3 +919,166 @@ class TestNEMODataTreeToDomainCfg:
             nftype=nftype
             )
         assert isinstance(nemo_domcfg, NEMODataTree)
+
+
+class TestBinnedStatistic():
+    # Bin edges for kidx = k (1, ..., 5): each bin contains a single model level,
+    # and the final bin (5.5, 6.5] is always empty.
+    bins = np.arange(0.5, 7.0)
+
+    @staticmethod
+    def _add_kidx(nemo: NEMODataTree, lazy: bool = False) -> NEMODataTree:
+        """Add binned variable kidx = k (model level) to gridT node."""
+        thetao_con = nemo["gridT"].dataset["thetao_con"]
+        kidx = xr.DataArray(
+            np.broadcast_to(
+                nemo["gridT"].dataset["k"].values[None, :, None, None], thetao_con.shape
+            ).astype(float),
+            dims=thetao_con.dims,
+            coords=thetao_con.coords,
+        )
+        nemo["gridT"]["kidx"] = kidx.chunk() if lazy else kidx
+        return nemo
+
+    @staticmethod
+    def _n_ocean(nemo: NEMODataTree, mask: xr.DataArray | None = None) -> np.ndarray:
+        """Number of ocean T-points on each model level."""
+        tmask = nemo["gridT"].dataset["tmask"]
+        if mask is not None:
+            tmask = tmask & mask
+        return tmask.sum(dim=("j", "i")).values
+
+    @pytest.mark.parametrize("lazy", [False, True])
+    def test_binned_statistic(self, lazy, example_global_nemodatatree):
+        nemo = self._add_kidx(example_global_nemodatatree, lazy=lazy)
+        n_ocean = self._n_ocean(nemo)
+        nt = nemo["gridT"].sizes["time_counter"]
+
+        results = {
+            statistic: nemo.binned_statistic(
+                grid="gridT",
+                vars=["kidx"],
+                values="thetao_con",
+                bins=[self.bins],
+                statistic=statistic,
+                keep_dims=["time_counter"],
+            ).transpose("time_counter", "kidx_bins").compute()
+            for statistic in ["count", "nansum", "nanmean"]
+        }
+        np.testing.assert_allclose(results["count"]["kidx_bins"].values, np.arange(1.0, 7.0), rtol=0, atol=0)
+
+        # thetao_con = 10 at all ocean points, so results are exact for each level:
+        np.testing.assert_array_equal(results["count"].values[:, :-1], np.tile(n_ocean, (nt, 1)))
+        np.testing.assert_allclose(results["nansum"].values[:, :-1], np.tile(10 * n_ocean, (nt, 1)), rtol=1e-12)
+        np.testing.assert_allclose(results["nanmean"].values[:, :-1], 10.0, rtol=1e-12)
+
+        # Empty bin uses identity of each reduction (NaN for mean):
+        np.testing.assert_array_equal(results["count"].values[:, -1], 0)
+        np.testing.assert_array_equal(results["nansum"].values[:, -1], 0.0)
+        assert np.all(np.isnan(results["nanmean"].values[:, -1]))
+
+    def test_binned_statistic_keep_dims_none(self, example_global_nemodatatree):
+        nemo = self._add_kidx(example_global_nemodatatree)
+        result = nemo.binned_statistic(
+            grid="gridT", vars=["kidx"], values="thetao_con", bins=[self.bins], statistic="count"
+        )
+        assert result.dims == ("kidx_bins",)
+        nt = nemo["gridT"].sizes["time_counter"]
+        np.testing.assert_array_equal(result.values, np.append(nt * self._n_ocean(nemo), 0))
+
+    def test_binned_statistic_mask(self, example_global_nemodatatree):
+        nemo = self._add_kidx(example_global_nemodatatree)
+        mask = nemo["gridT"].dataset["i"] > 5
+        result = nemo.binned_statistic(
+            grid="gridT",
+            vars=["kidx"],
+            values="thetao_con",
+            bins=[self.bins],
+            statistic="count",
+            keep_dims=["time_counter"],
+            mask=mask,
+        ).transpose("time_counter", "kidx_bins")
+        np.testing.assert_array_equal(result.values[0, :-1], self._n_ocean(nemo, mask=mask))
+
+    def test_binned_statistic_nemodataarray_mask(self, example_global_nemodatatree):
+        nemo = self._add_kidx(example_global_nemodatatree)
+        mask = (nemo["gridT"].dataset["i"] > 5).broadcast_like(nemo["gridT"].dataset["tmaskutil"])
+        nemo["gridT"]["mask_east"] = mask
+        kwargs = dict(
+            grid="gridT", vars=["kidx"], values="thetao_con", bins=[self.bins], statistic="count", keep_dims=["time_counter"]
+        )
+        result_nda = nemo.binned_statistic(mask=nemo["gridT/mask_east"], **kwargs)
+        result_xr = nemo.binned_statistic(mask=mask, **kwargs)
+
+        # Integer counts, so NEMODataArray & xr.DataArray masks must agree exactly:
+        xr.testing.assert_identical(result_nda, result_xr)
+        np.testing.assert_array_equal(
+            result_nda.transpose("time_counter", "kidx_bins").values[0, :-1], self._n_ocean(nemo, mask=mask)
+        )
+
+    def test_binned_statistic_nemodataarray_mask_grid_error(self, example_global_nemodatatree):
+        nemo = self._add_kidx(example_global_nemodatatree)
+        with pytest.raises(ValueError, match=re.escape("mask must be defined on grid 'gridT', not 'gridU'")):
+            nemo.binned_statistic(
+                grid="gridT",
+                vars=["kidx"],
+                values="thetao_con",
+                bins=[self.bins],
+                statistic="count",
+                mask=nemo["gridU/umaskutil"],
+            )
+
+    def test_binned_statistic_flox_options(self, example_global_nemodatatree):
+        nemo = self._add_kidx(example_global_nemodatatree)
+        kwargs = dict(grid="gridT", vars=["kidx"], values="thetao_con", bins=[self.bins], keep_dims=["time_counter"])
+
+        # fill_value is passed to flox:
+        count = nemo.binned_statistic(statistic="count", fill_value=np.nan, **kwargs)
+        assert np.all(np.isnan(count.isel(kidx_bins=-1).values))
+
+        # Additional kwargs (q) & engine are passed to flox:
+        quantiles = nemo.binned_statistic(statistic="nanquantile", engine="flox", q=[0.1, 0.9], **kwargs)
+        assert quantiles.sizes["quantile"] == 2
+        np.testing.assert_allclose(quantiles.isel(kidx_bins=slice(0, -1)).values, 10.0, rtol=1e-12)
+
+        # Finalize kwargs (ddof) are passed to flox: thetao_con is uniform in each bin.
+        var = nemo.binned_statistic(statistic="nanvar", ddof=1, **kwargs)
+        np.testing.assert_allclose(var.isel(kidx_bins=slice(0, -1)).values, 0.0, rtol=0, atol=1e-12)
+
+    @pytest.mark.parametrize(
+        "overrides, error, match",
+        [
+            ({"grid": "gridX"}, KeyError, "grid 'gridX' not found"),
+            ({"vars": "kidx"}, TypeError, "vars must be a list"),
+            ({"values": 1}, TypeError, "values must be a variable name"),
+            ({"vars": ["foo"]}, KeyError, "not found in grid"),
+            ({"values": "foo"}, KeyError, "values 'foo' not found"),
+            ({"keep_dims": ["foo"]}, KeyError, "not found in values"),
+            ({"mask": np.ones((10, 10), dtype=bool)}, TypeError, "mask must be a NEMODataArray or xr.DataArray"),
+            ({"statistic": "argmax"}, ValueError, "depends on the order"),
+            ({"statistic": "foo"}, ValueError, "is not supported"),
+            ({"bins": [np.array([2.0, 1.0])]}, ValueError, "strictly increasing"),
+            ({"statistic": "nanquantile"}, TypeError, "requires quantile"),
+        ],
+    )
+    def test_binned_statistic_errors(self, overrides, error, match, example_global_nemodatatree):
+        nemo = self._add_kidx(example_global_nemodatatree)
+        kwargs = dict(grid="gridT", vars=["kidx"], values="thetao_con", bins=[self.bins], statistic="count")
+        kwargs.update(overrides)
+        with pytest.raises(error, match=re.escape(match)):
+            nemo.binned_statistic(**kwargs)
+
+    def test_binned_statistic_mask_errors(self, example_global_nemodatatree):
+        nemo = self._add_kidx(example_global_nemodatatree)
+        kwargs = dict(grid="gridT", vars=["kidx"], values="thetao_con", bins=[self.bins], statistic="count")
+        with pytest.raises(TypeError, match="mask dtype must be boolean"):
+            nemo.binned_statistic(mask=nemo["gridT"].dataset["i"].astype(int), **kwargs)
+        with pytest.raises(ValueError, match="mask must have dimensions subset"):
+            nemo.binned_statistic(mask=xr.DataArray(np.ones(3, dtype=bool), dims=("x",)), **kwargs)
+
+    def test_binned_statistic_in_memory_only_with_dask(self, example_global_nemodatatree):
+        nemo = self._add_kidx(example_global_nemodatatree, lazy=True)
+        with pytest.raises(NotImplementedError, match="numpy-backed"):
+            nemo.binned_statistic(
+                grid="gridT", vars=["kidx"], values="thetao_con", bins=[self.bins], statistic="nanmedian"
+            )

@@ -472,6 +472,12 @@ where `vars` is a list of the names of variables to be binned using the bin edge
 
 We can use `keep_dims` to specify the dimensions of the `xarray.DataArray` named `values` to retain. In the example above, using `keep_dims=["time_counter"]` will return the average depths of water in each potential density bin for each time-slice of available NEMO model output.
 
+Supported statistics are `all`, `any`, `count`, `sum`, `prod`, `mean`, `max`, `min`, `var`, `std`, `median`, `quantile` and `mode` (and their `nan`-prefixed variants). Note that statistics are computed over NEMO model grid points without area or volume weighting.
+
+Empty bins are filled according to the identity of the chosen statistic (i.e., 0 for `count` and `sum`, 1 for `prod`, and NaN for `mean`, `max` etc.). To fill empty bins with a different value, we can use the `fill_value` argument (e.g., `fill_value=np.nan`).
+
+We can customise the [**flox**](https://flox.readthedocs.io/en/latest/) reduction strategy underpinning the `.binned_statistic()` method using the `method`, `engine` and `reindex` arguments, and pass any additional keyword arguments to `flox.xarray.xarray_reduce`.
+
 ### Interpolate Variable to a Neighbouring Horizontal Grid
 
 To linearly interpolate a variable defined on a given NEMO horizontal grid to a neighbouring grid, we can use the `.interp_to()` method.
