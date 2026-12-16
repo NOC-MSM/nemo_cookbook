@@ -23,11 +23,26 @@ def _add_parent_indices(
     ds: xr.Dataset,
     grid: str,
     parent: str,
-    label: str
+    label: str,
+    offset_i: int = 0,
+    offset_j: int = 0,
     ) -> xr.Dataset:
     """
     Add coordinates mapping parent domain (i, j) indices to child domain
     (`i{plabel}_i{label}`, `j{plabel}_j{label}`) indices.
+
+    The AGRIF zoom indices (imin, imax, jmin, jmax) are counted from the first
+    interior (non-ghost) cell of the parent domain, such that the child domain
+    covers parent T-cells (imin, ..., imax - 1) in the parent interior frame
+    (``ist = imin + nbghost_w``). The parent index labels of a NEMODataTree
+    start at the first cell stored in the parent output files, which may include
+    parent ghost cells. The offsets account for the number of parent ghost cells
+    present along the western (`offset_i`) and southern (`offset_j`) boundaries
+    of the parent grid labels.
+
+    For the parent domain, NEMO defines one ghost cell along each lateral
+    boundary, except along zonally periodic (zero) and north-folding (zero)
+    boundaries (see `agrif_nemo_init` in NEMO `src/NST/agrif_user.F90`).
 
     Parameters
     ----------
@@ -39,6 +54,12 @@ def _add_parent_indices(
         Identity of the NEMO model parent domain (e.g. '/', '1', '2', etc.).
     label : str
         Label to append to grid variable names.
+    offset_i : int, optional
+        Number of parent ghost cells included along the western boundary of
+        the parent domain. Default is 0.
+    offset_j : int, optional
+        Number of parent ghost cells included along the southern boundary of
+        the parent domain. Default is 0.
 
     Returns
     -------
@@ -50,11 +71,15 @@ def _add_parent_indices(
     # Define parent domain label:
     plabel = "" if parent == "/" else parent
 
+    # Define first & last (exclusive) parent T-cell indices covered by child domain:
+    istart, iend = ds.attrs["imin"] + offset_i, ds.attrs["imax"] + offset_i
+    jstart, jend = ds.attrs["jmin"] + offset_j, ds.attrs["jmax"] + offset_j
+
     # Define parent domain (i, j) indices for each child domain (ip_c, jp_c) index:
     if grid in ["gridU", "gridF"]:
-        i_child = np.arange(ds.attrs["imin"] + 0.5, ds.attrs["imax"] + 0.5)
+        i_child = np.arange(istart + 0.5, iend + 0.5)
     else:
-        i_child = np.arange(ds.attrs["imin"], ds.attrs["imax"])
+        i_child = np.arange(istart, iend)
     i_ic = xr.DataArray(
         np.repeat(i_child, repeats=ds.attrs["rx"]),
         dims=[f"i{label}"],
@@ -74,9 +99,9 @@ def _add_parent_indices(
     )
 
     if grid in ["gridV", "gridF"]:
-        j_child = np.arange(ds.attrs["jmin"] + 0.5, ds.attrs["jmax"] + 0.5)
+        j_child = np.arange(jstart + 0.5, jend + 0.5)
     else:
-        j_child = np.arange(ds.attrs["jmin"], ds.attrs["jmax"])
+        j_child = np.arange(jstart, jend)
     j_jc = xr.DataArray(
         np.repeat(j_child, repeats=ds.attrs["ry"]),
         dims=[f"j{label}"],
@@ -153,6 +178,62 @@ def _get_child_indices(
     jend1 = jmax_c - nbghost_s - 1
 
     return (ist1, iend1, jst1, jend1)
+
+
+def _infer_child_nbghost(
+    nx: int,
+    ny: int,
+    imin: int,
+    imax: int,
+    jmin: int,
+    jmax: int,
+    rx: int,
+    ry: int,
+) -> tuple[int, int]:
+    """
+    Infer the number of ghost cells along each lateral boundary of a child domain.
+
+    The number of interior child grid cells is (imax - imin) * rx along i and
+    (jmax - jmin) * ry along j. Any additional cells in the child output files
+    are assumed to be ghost cells, distributed equally between opposite
+    boundaries (west / east and south / north).
+
+    Parameters
+    ----------
+    nx, ny : int
+        Size of the child domain (x, y) dimensions in the output files.
+    imin, imax, jmin, jmax : int
+        Indices defining the child domain within the parent domain.
+    rx, ry : int
+        Horizontal refinement factors.
+
+    Returns
+    -------
+    tuple[int, int]
+        Number of ghost cells along each (west / east, south / north) boundary.
+
+    Raises
+    ------
+    ValueError
+        If the child domain size is inconsistent with the nest properties or
+        the ghost cells are not distributed equally between opposite boundaries.
+    """
+    nbghost = []
+    for dim, size, n_interior in (
+        ("x", nx, (imax - imin) * rx),
+        ("y", ny, (jmax - jmin) * ry),
+    ):
+        n_extra = size - n_interior
+        if (n_extra < 0) or (n_extra % 2 != 0):
+            raise ValueError(
+                f"child domain size along '{dim}' ({size}) is inconsistent with the nest properties: "
+                f"expected {n_interior} interior cells plus an equal number of ghost cells along "
+                "opposite boundaries. Check the (imin, imax, jmin, jmax, rx, ry) values in the "
+                "`nests` dictionary."
+            )
+        nbghost.append(n_extra // 2)
+
+    return tuple(nbghost)
 
 
 def _check_grid_dims(ds: xr.Dataset, grid: str) -> None:
@@ -681,6 +762,8 @@ def _process_grid(
     i_name: str,
     j_name: str,
     k_name: str | None = None,
+    nbghost_i: int = 0,
+    nbghost_j: int = 0,
 ) -> xr.Dataset:
     """
     Process grid of a NEMO model domain.
@@ -704,6 +787,14 @@ def _process_grid(
     k_name : str | None
         Name of k-coordinate. Default is None, meaning the grid dataset
         does not include a k-coordinate.
+    nbghost_i : int, optional
+        Number of ghost cells retained along the western boundary of the
+        sliced grid. The i-coordinate labels are shifted such that the first
+        interior grid cell has index 1 and ghost cells have indices <= 0
+        (consistent with NEMO). Default is 0.
+    nbghost_j : int, optional
+        Number of ghost cells retained along the southern boundary of the
+        sliced grid (see `nbghost_i`). Default is 0.
 
     Returns
     -------
@@ -752,10 +843,10 @@ def _process_grid(
         case "gridF":
             i_offset, j_offset, k_offset = 1.5, 1.5, 1
 
-    # Re-define to NEMO grid coords:
+    # Re-define to NEMO grid coords (first interior grid cell has index 1):
     d_coords = {
-        j_name: data[j_name] + j_offset,
-        i_name: data[i_name] + i_offset,
+        j_name: data[j_name] + j_offset - nbghost_j,
+        i_name: data[i_name] + i_offset - nbghost_i,
         f"{label}gphi{grid_type}": data[f"{label}gphi{grid_type}"],
         f"{label}glam{grid_type}": data[f"{label}glam{grid_type}"],
     }
@@ -936,6 +1027,7 @@ def _process_child(
     vco_ref: bool = False,
     keep_dom_vars: list[str] | None = None,
     open_kwargs: dict[str, any] | None = None,
+    parent_offset: tuple[int, int] = (0, 0),
 ) -> dict[str, xr.Dataset]:
     """
     Create Dictionary of grid datasets defining a NEMO model (grand)child domain.
@@ -990,9 +1082,7 @@ def _process_child(
         If True, all closed seas are masked using mask_opensea variables from domain files. Default is False.
 
     nbghost_child : int | None = _DEFAULT_NBGHOST_CHILD
-        Number of ghost cells to remove from the lateral boundaries (west, east, south, north) of the (grand)child domain.
-        Default is 4 (`_DEFAULT_NBGHOST_CHILD`). If None, no ghost cells are removed and the full
-        (grand)child domain is used.
+        Number of ghost cells to remove from the lateral boundaries (west, east, south, north) of the (grand)child domain. Must equal the number of ghost cells present in the (grand)child output files. Default is 4 (`_DEFAULT_NBGHOST_CHILD`). If None, no ghost cells are removed and the full (grand)child domain is used.
 
     linssh: bool = False
         Linear free-surface approximation. If True, vertical coordinates are time-independent and given by
@@ -1009,6 +1099,11 @@ def _process_child(
     keep_dom_vars : list[str] | None = None
         List of domain variables to include in NEMODataTree. Default is None, meaning no additional
         domain_cfg variables are retained.
+
+    parent_offset : tuple[int, int] = (0, 0)
+        Number of parent domain ghost cells included in the parent (i, j) index labels along the
+        western and southern boundaries, respectively. Used to map the AGRIF zoom indices
+        (defined relative to the parent interior) onto parent grid indices.
 
     open_kwargs: dict[str, any], optional
         Additional keyword arguments to pass to xarray.open_dataset or xarray.open_mfdataset when opening
@@ -1060,7 +1155,27 @@ def _process_child(
         keep_dom_vars=keep_dom_vars,
     )
 
+    # Infer number of ghost cells in (grand)child domain from grid dimensions:
+    nbghost_i, nbghost_j = _infer_child_nbghost(
+        nx=d_grids["gridT"].sizes["x"],
+        ny=d_grids["gridT"].sizes["y"],
+        imin=d_nests.get("imin"),
+        imax=d_nests.get("imax"),
+        jmin=d_nests.get("jmin"),
+        jmax=d_nests.get("jmax"),
+        rx=d_nests.get("rx"),
+        ry=d_nests.get("ry"),
+    )
+
     if nbghost_child is not None:
+        if (nbghost_i != nbghost_child) or (nbghost_j != nbghost_child):
+            raise ValueError(
+                f"`nbghost_child` ({nbghost_child}) does not match the number of ghost cells in the "
+                f"(grand)child domain files (x: {nbghost_i}, y: {nbghost_j}) inferred from the nest properties."
+            )
+        # Ghost cells are removed:
+        nbghost_i, nbghost_j = 0, 0
+
         # Get child domain indices excluding ghost cells:
         ind_child = _get_child_indices(
             rx=d_nests.get("rx"),
@@ -1090,6 +1205,8 @@ def _process_child(
             i_name=f"i{label}",
             j_name=f"j{label}",
             k_name=f"k{label}",
+            nbghost_i=nbghost_i,
+            nbghost_j=nbghost_j,
         )
 
         # Add nest attributes & parent indices to child grids:
@@ -1107,6 +1224,8 @@ def _process_child(
             grid=grid,
             parent=d_nests.get("parent"),
             label=label,
+            offset_i=parent_offset[0],
+            offset_j=parent_offset[1],
         )
 
     # Construct DataTree node path dictionary:
@@ -1205,8 +1324,7 @@ def create_datatree_dict(
     maskcs: bool = False
         If True, all closed seas are masked using mask_opensea variables from domain files. Default is False.
     nbghost_child : int | None = _DEFAULT_NBGHOST_CHILD
-        Number of ghost cells to remove from the lateral boundaries (west, east, south, north) of the (grand)child domain. Default is 4 (`_DEFAULT_NBGHOST_CHILD`).
-        If None, no ghost cells are removed and the full (grand)child domain is used.
+        Number of ghost cells to remove from the lateral boundaries (west, east, south, north) of the (grand)child domain. Must equal the number of ghost cells present in the (grand)child output files. Default is 4 (`_DEFAULT_NBGHOST_CHILD`). If None, no ghost cells are removed and the full (grand)child domain is used.
     linssh: bool = False
         Linear free-surface approximation. If True, vertical coordinates are time-independent and given by (e3t_0, e3u_0, e3v_0, e3w_0, e3f_0). If False, vertical
         coordinates are time-dependent and must be included in grid datasets. Default is False.
@@ -1255,6 +1373,11 @@ def create_datatree_dict(
         open_kwargs=open_kwargs,
     )
 
+    # -- Define number of ghost cells included in parent domain (i, j) index labels -- #
+    # NEMO defines one ghost cell along each lateral boundary of the parent domain,
+    # except along zonally periodic boundaries:
+    root_offset = (0 if iperio else 1, 1)
+
     # -- Assign all child domains -- #
     if d_child is not None:
         if not all(isinstance(d_child[key], dict) for key in d_child.keys()):
@@ -1282,6 +1405,7 @@ def create_datatree_dict(
                     vco=vco,
                     vco_ref=vco_ref,
                     keep_dom_vars=keep_dom_vars,
+                    parent_offset=root_offset,
                     open_kwargs=open_kwargs,
                 )
             )

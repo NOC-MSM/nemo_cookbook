@@ -106,6 +106,37 @@ def test_add_grandchild_parent_indices(create_child_dataset, grid):
         assert all(ds_out['j1_j2'] % 1 == 0.5)
 
 
+@pytest.mark.parametrize("grid", ['gridT', 'gridU', 'gridV', 'gridW', 'gridF'])
+@pytest.mark.parametrize("offset_i, offset_j", [(0, 0), (0, 1), (1, 1)])
+def test_add_parent_indices_values(create_child_dataset, grid, offset_i, offset_j):
+    # -- Create example child dataset (imin=10, imax=50, jmin=10, jmax=50, rx=ry=2) -- #
+    ds = create_child_dataset(grid=grid)
+    ds_out = processing._add_parent_indices(ds=ds, grid=grid, parent="/", label='2',
+                                            offset_i=offset_i, offset_j=offset_j
+                                            )
+    # -- Verify child covers parent cells (imin + offset_i, ..., imax - 1 + offset_i) -- #
+    di = 0.5 if grid in ['gridU', 'gridF'] else 0
+    dj = 0.5 if grid in ['gridV', 'gridF'] else 0
+    i_expected = np.repeat(np.arange(10, 50) + offset_i + di, 2)
+    j_expected = np.repeat(np.arange(10, 50) + offset_j + dj, 2)
+    np.testing.assert_array_equal(ds_out['i_i2'].values, i_expected)
+    np.testing.assert_array_equal(ds_out['j_j2'].values, j_expected)
+
+
+@pytest.mark.parametrize("nx, ny, expected", [(80, 80, (0, 0)), (88, 88, (4, 4)), (82, 88, (1, 4))])
+def test_infer_child_nbghost(nx, ny, expected):
+    # -- Verify number of ghost cells inferred from child domain size -- #
+    nbghost = processing._infer_child_nbghost(nx=nx, ny=ny, imin=10, imax=50, jmin=10, jmax=50, rx=2, ry=2)
+    assert nbghost == expected
+
+
+@pytest.mark.parametrize("nx, ny", [(79, 80), (80, 81), (78, 80)])
+def test_infer_child_nbghost_errors(nx, ny):
+    # -- Verify ValueError for child domain sizes inconsistent with nest properties -- #
+    with pytest.raises(ValueError, match="is inconsistent with the nest properties"):
+        processing._infer_child_nbghost(nx=nx, ny=ny, imin=10, imax=50, jmin=10, jmax=50, rx=2, ry=2)
+
+
 def test_get_child_indices():
     # -- Create example child indices -- #
     indices = processing._get_child_indices(imin=10, imax=50, jmin=10, jmax=50,

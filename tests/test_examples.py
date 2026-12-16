@@ -59,28 +59,31 @@ class TestNEMODataTreeExamples():
             assert ds.sizes["time_counter"] == 3
 
             # -- Verify parent indices match NEMO Cookbook convention -- #
+            # Zonally periodic parent domain: no western ghost cell, one southern ghost cell:
             ds_ref = processing._add_parent_indices(
-                ds=ds.drop_vars(["i_i1", "j_j1"]), grid=grid, parent="/", label="1"
+                ds=ds.drop_vars(["i_i1", "j_j1"]), grid=grid, parent="/", label="1",
+                offset_i=0, offset_j=1,
             )
             np.testing.assert_allclose(ds["i_i1"], ds_ref["i_i1"], rtol=0, atol=0)
             np.testing.assert_allclose(ds["j_j1"], ds_ref["j_j1"], rtol=0, atol=0)
 
         # -- Verify child cell area equals parent nest area (round-off only) -- #
+        # Child covers parent T-cells i = imin, ..., imax - 1 and j = jmin + 1, ..., jmax:
         child_area = (nemo["gridT/1_gridT"]["e1t"] * nemo["gridT/1_gridT"]["e2t"]).sum()
         parent_area = (nemo["gridT"]["e1t"] * nemo["gridT"]["e2t"]).sel(
-            i=slice(4, 6), j=slice(4, 6)
+            i=slice(4, 6), j=slice(5, 7)
         ).sum()
         np.testing.assert_allclose(child_area, parent_area, rtol=1e-12)
 
         # -- Verify child boundary U/V-points coincide with parent (round-off only) -- #
         np.testing.assert_allclose(
             nemo["gridU/1_gridU"]["1_glamu"].sel(i1=6.5),
-            nemo["gridU"]["glamu"].sel(i=6.5, j=4).item(),
+            nemo["gridU"]["glamu"].sel(i=6.5, j=5).item(),
             rtol=1e-12,
         )
         np.testing.assert_allclose(
             nemo["gridV/1_gridV"]["1_gphiv"].sel(j1=6.5),
-            nemo["gridV"]["gphiv"].sel(j=6.5, i=4).item(),
+            nemo["gridV"]["gphiv"].sel(j=7.5, i=4).item(),
             rtol=1e-12,
         )
 
@@ -244,8 +247,59 @@ class TestNEMODataTreeExamples():
                 # Verify size(j1) = (jmax - jmin) * ry + 2 * nbghost_child => (133 - 113) * 4 + 8 => 88
                 assert nemo[node]["j1"].size == 88
 
+            # -- Verify ghost cells have grid indices <= 0 or > N (interior is 1, ..., N) -- #
+            if node in ["gridT/1_gridT", "gridT/1_gridT/2_gridT"]:
+                dom = "2" if "2_grid" in node else "1"
+                n_i, n_j = (120, 99) if dom == "2" else (100, 80)
+                i_labels, j_labels = nemo[node][f"i{dom}"].values, nemo[node][f"j{dom}"].values
+                np.testing.assert_array_equal(i_labels, np.arange(-3, n_i + 5))
+                np.testing.assert_array_equal(j_labels, np.arange(-3, n_j + 5))
+
         # Close files associated with NEMODataTree:
         nemo.close()
+
+    @pytest.mark.parametrize("nbghost_child", [4, None])
+    def test_orca2_agrif_parent_indices(self, example_ORCA2_AGRIF_nemodatatree, nbghost_child):
+        # -- Create example nested ORCA2 global NEMODataTree from AGRIF_DEMO configuration -- #
+        nemo = example_ORCA2_AGRIF_nemodatatree(nbghost_child=nbghost_child)
+
+        # -- Verify (grand)child domains are co-located with their parent domains -- #
+        # (child, parent, child label, parent label, rx, ry, interior size):
+        nests = [
+            ("gridT/1_gridT", "gridT", "1", "", 4, 4, (100, 80)),
+            ("gridT/1_gridT/2_gridT", "gridT/1_gridT", "2", "1", 3, 3, (120, 99)),
+        ]
+        for child, parent, lab, plab, rx, ry, (n_i, n_j) in nests:
+            # Select interior (non-ghost) child T-points:
+            ds_c = nemo[child].dataset.sel({f"i{lab}": slice(1, n_i), f"j{lab}": slice(1, n_j)})
+            ds_p = nemo[parent].dataset
+            dom = f"{plab}_" if plab else ""
+
+            # Parent (i, j) indices of each block of rx x ry child T-points:
+            i_p = ds_c[f"i{plab}_i{lab}"].values[::rx]
+            j_p = ds_c[f"j{plab}_j{lab}"].values[::ry]
+
+            # Mean child T-point coordinates should coincide with parent T-point coordinates.
+            # Tolerance (0.05 deg) is well below the parent grid spacing (>= 1/6 deg), such that
+            # a single parent cell offset in the mapping is detected:
+            for coord in ["glamt", "gphit"]:
+                c_mean = ds_c[f"{lab}_{coord}"].coarsen({f"i{lab}": rx, f"j{lab}": ry}).mean()
+                p_coord = ds_p[f"{dom}{coord}"].sel({f"i{plab}": i_p, f"j{plab}": j_p})
+                np.testing.assert_allclose(c_mean.values, p_coord.values, rtol=0, atol=0.05)
+
+            # Child interior area should equal parent nest area (round-off only):
+            child_area = (ds_c["e1t"] * ds_c["e2t"]).sum()
+            parent_area = (ds_p["e1t"] * ds_p["e2t"]).sel({f"i{plab}": i_p, f"j{plab}": j_p}).sum()
+            np.testing.assert_allclose(child_area, parent_area, rtol=1e-6)
+
+        # Close files associated with NEMODataTree:
+        nemo.close()
+
+    @pytest.mark.parametrize("nbghost_child", [0, 3, 5])
+    def test_orca2_agrif_nbghost_child_error(self, example_ORCA2_AGRIF_nemodatatree, nbghost_child):
+        # -- Verify ValueError when nbghost_child does not match ghost cells in AGRIF_DEMO files (4) -- #
+        with pytest.raises(ValueError, match="does not match the number of ghost cells"):
+            example_ORCA2_AGRIF_nemodatatree(nbghost_child=nbghost_child)
 
 
     def test_amm12_nemodatatree(self, example_AMM12_nemodatatree):
