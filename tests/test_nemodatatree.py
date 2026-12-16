@@ -96,12 +96,18 @@ class TestNEMODataTreePaths():
         with pytest.raises(TypeError, match=re.escape("`keep_dom_vars` must be a list of strings or None.")):
             NEMODataTree.from_paths(paths={}, keep_dom_vars=keep_dom_vars)
 
-    @pytest.mark.parametrize("nbghost_child", ["1", 1.5, [4]])
+    @pytest.mark.parametrize("nbghost_child", ["1", 1.5, [4], True])
     def test_nbghost_child_errors(self, nbghost_child):
         # -- Verify TypeError -- #
         expected_str = "number of ghost cells along the western/southern boundaries (`nbghost_child`) must be an integer or None."
         with pytest.raises(TypeError, match=re.escape(expected_str)):
             NEMODataTree.from_paths(paths={}, nbghost_child=nbghost_child)
+
+    def test_nbghost_child_negative(self):
+        # -- Verify ValueError -- #
+        expected_str = "number of ghost cells along the western/southern boundaries (`nbghost_child`) must be a non-negative integer or None."
+        with pytest.raises(ValueError, match=re.escape(expected_str)):
+            NEMODataTree.from_paths(paths={}, nbghost_child=-1)
 
     @pytest.mark.parametrize("paths", [{'child': {}}, {'parent': []}])
     def test_paths_value_errors(self, paths):
@@ -134,6 +140,16 @@ class TestNEMODataTreePaths():
         # -- Verify output type -- #
         result = NEMODataTree.from_paths(paths=paths)
         assert isinstance(result, NEMODataTree) & isinstance(result, xr.DataTree)
+
+    def test_from_paths_domain_only(self, tmp_path, example_regional_nemodatatree):
+        # -- Write example domain_cfg file -- #
+        domain_path = tmp_path / "domain_cfg.nc"
+        example_regional_nemodatatree.to_domain_cfg(dom=".").to_netcdf(domain_path)
+
+        # -- Verify NEMODataTree is created from only the domain file -- #
+        result = NEMODataTree.from_paths(paths={"parent": {"domain": str(domain_path)}}, read_mask=True)
+        assert isinstance(result, NEMODataTree)
+        assert {"/gridT", "/gridU", "/gridV", "/gridW", "/gridF"}.issubset(set(result.groups))
 
 
 class TestNEMODataTreeDatasets():
@@ -214,12 +230,18 @@ class TestNEMODataTreeDatasets():
         with pytest.raises(TypeError, match=re.escape("`keep_dom_vars` must be a list of strings or None.")):
             NEMODataTree.from_datasets(datasets={}, keep_dom_vars=keep_dom_vars)
 
-    @pytest.mark.parametrize("nbghost_child", ["1", 1.5, [4]])
+    @pytest.mark.parametrize("nbghost_child", ["1", 1.5, [4], True])
     def test_nbghost_child_errors(self, nbghost_child):
         # -- Verify TypeError -- #
         expected_str = "number of ghost cells along the western/southern boundaries (`nbghost_child`) must be an integer or None."
         with pytest.raises(TypeError, match=re.escape(expected_str)):
             NEMODataTree.from_datasets(datasets={}, nbghost_child=nbghost_child)
+
+    def test_nbghost_child_negative(self):
+        # -- Verify ValueError -- #
+        expected_str = "number of ghost cells along the western/southern boundaries (`nbghost_child`) must be a non-negative integer or None."
+        with pytest.raises(ValueError, match=re.escape(expected_str)):
+            NEMODataTree.from_datasets(datasets={}, nbghost_child=-1)
 
     @pytest.mark.parametrize("datasets", [{'child': {}}, {'parent': []}])
     def test_datasets_value_errors(self, datasets):
@@ -260,6 +282,58 @@ class TestNEMODataTreeDatasets():
         expected_str = "missing required 'mask_opensea' variable in domain dataset."
         with pytest.raises(KeyError, match=re.escape(expected_str)):
             NEMODataTree.from_datasets(datasets=datasets, maskcs=True)
+
+    def test_from_datasets_does_not_mutate_input(self, example_regional_nemodatatree):
+        # -- Create example datasets dict -- #
+        ds_domain = example_regional_nemodatatree.to_domain_cfg(dom=".")
+        ny, nx = ds_domain.sizes["y"], ds_domain.sizes["x"]
+        ds_gridT = xr.Dataset({"tos": (("time_counter", "y", "x"), np.ones((2, ny, nx)))},
+                              coords={"time_counter": np.arange(2)})
+        datasets = {"parent": {"domain": ds_domain, "gridT": ds_gridT}}
+
+        # -- Verify input dict & datasets are unchanged & construction is repeatable -- #
+        result_1 = NEMODataTree.from_datasets(datasets=datasets, read_mask=True)
+        assert set(datasets["parent"].keys()) == {"domain", "gridT"}
+        assert set(datasets["parent"]["gridT"].data_vars) == {"tos"}
+        result_2 = NEMODataTree.from_datasets(datasets=datasets, read_mask=True)
+        assert result_1["gridT"].dataset.identical(result_2["gridT"].dataset)
+
+    def test_from_datasets_single_level(self, example_regional_nemodatatree):
+        # -- Create single-level domain_cfg dataset including a singleton time dimension -- #
+        ds_domain = example_regional_nemodatatree.to_domain_cfg(dom=".").isel(nav_lev=[0]).expand_dims(t=1)
+
+        # -- Verify singleton nav_lev is retained & singleton t is removed -- #
+        result = NEMODataTree.from_datasets(datasets={"parent": {"domain": ds_domain}}, read_mask=True)
+        for grid in ["gridT", "gridU", "gridV", "gridW", "gridF"]:
+            assert result[grid].sizes["k"] == 1
+            assert "t" not in result[grid].dims
+        assert result["gridT"]["tmaskutil"].dims == ("j", "i")
+        np.testing.assert_array_equal(result["gridT"]["tmaskutil"].values,
+                                      example_regional_nemodatatree["gridT"]["tmaskutil"].values)
+
+    @pytest.mark.parametrize("read_mask", [True, False])
+    @pytest.mark.parametrize("xy_start", [None, 0, 1])
+    def test_grid_xy_coords(self, read_mask, xy_start, example_regional_nemodatatree):
+        # -- Create domain_cfg dataset with top & bottom levels from example NEMODataTree -- #
+        nemo = example_regional_nemodatatree
+        ds_domain = nemo.to_domain_cfg(dom=".", vco_ref=False)
+        ds_domain["bottom_level"] = ds_domain["tmask"].sum(dim="nav_lev").astype(np.int32)
+        ds_domain["top_level"] = (ds_domain["bottom_level"] > 0).astype(np.int32)
+
+        # -- Create T-grid dataset with (optional) x, y coordinate variables -- #
+        ny, nx = ds_domain.sizes["y"], ds_domain.sizes["x"]
+        ds_gridT = xr.Dataset(
+            data_vars={"tos": (("time_counter", "y", "x"), np.ones((2, ny, nx)))},
+            coords={"time_counter": np.arange(2)},
+        )
+        if xy_start is not None:
+            ds_gridT = ds_gridT.assign_coords(x=np.arange(nx) + xy_start, y=np.arange(ny) + xy_start)
+
+        # -- Verify land-sea masks are independent of x, y coordinate variables -- #
+        result = NEMODataTree.from_datasets(datasets={"parent": {"domain": ds_domain, "gridT": ds_gridT}},
+                                            read_mask=read_mask)
+        assert result["gridT"]["tmask"].dtype == bool
+        np.testing.assert_array_equal(result["gridT"]["tmask"].values, nemo["gridT"]["tmask"].values)
 
 class TestNEMODataTreeFromIcechunk():
     def test_repo_errors(self):
@@ -308,6 +382,24 @@ class TestNEMODataTreeFromIcechunk():
         assert result.attrs["iperio"]
         assert result.attrs["nftype"] == "T"
 
+    @pytest.mark.parametrize("iperio, expected", [(False, False), (None, True)])
+    def test_from_icechunk_iperio_override(self, mocker, example_global_nemodatatree, iperio, expected):
+        # -- Create mock Icechunk repository and session -- #
+        mock_repo = mocker.MagicMock(spec=icechunk.repository.Repository)
+        mock_session = mocker.MagicMock()
+        mock_session.store = "fake_store"
+        mock_repo.readonly_session.return_value = mock_session
+
+        # -- Mock xarray.open_datatree to return example NEMODataTree (stored iperio=True) -- #
+        mocker.patch("xarray.open_datatree", return_value=example_global_nemodatatree)
+
+        # -- Verify user iperio (or inferred iperio if None) is applied to root & grid nodes -- #
+        result = NEMODataTree.from_icechunk(repo=mock_repo, iperio=iperio)
+        assert result.attrs["iperio"] is expected
+        for grid in ["gridT", "gridU", "gridV", "gridW", "gridF"]:
+            assert result[grid].attrs["iperio"] is expected
+        assert result["gridT/thetao_con"].iperio is expected
+
 class TestNEMODataTreeFromZarr():
     @pytest.mark.parametrize("store", [["store"], ("store",), 123, None])
     def test_store_errors(self, store):
@@ -347,7 +439,37 @@ class TestNEMODataTreeFromZarr():
         assert result.attrs["iperio"]
         assert result.attrs["nftype"] == "T"
 
+    @pytest.mark.parametrize("iperio, expected", [(False, False), (None, True)])
+    def test_from_zarr_iperio_override(self, mocker, example_global_nemodatatree, iperio, expected):
+        # -- Mock xarray.open_datatree to return example NEMODataTree (stored iperio=True) -- #
+        mocker.patch("xarray.open_datatree", return_value=example_global_nemodatatree)
+
+        # -- Verify user iperio (or inferred iperio if None) is applied to root & grid nodes -- #
+        result = NEMODataTree.from_zarr(store="path/to/store", iperio=iperio)
+        assert result.attrs["iperio"] is expected
+        for grid in ["gridT", "gridU", "gridV", "gridW", "gridF"]:
+            assert result[grid].attrs["iperio"] is expected
+        assert result["gridT/thetao_con"].iperio is expected
+
+    def test_from_zarr_nftype_override(self, mocker, example_regional_nemodatatree):
+        # -- Mock xarray.open_datatree to return example NEMODataTree (stored nftype=None) -- #
+        mocker.patch("xarray.open_datatree", return_value=example_regional_nemodatatree)
+
+        # -- Verify user nftype is applied to root & grid nodes -- #
+        result = NEMODataTree.from_zarr(store="path/to/store", nftype="F")
+        assert result.attrs["nftype"] == "F"
+        for grid in ["gridT", "gridU", "gridV", "gridW", "gridF"]:
+            assert result[grid].attrs["nftype"] == "F"
+
 class TestNEMODataTreeUtils():
+    @pytest.mark.parametrize("key", ["gridT/thetao_con", "/gridT/thetao_con"])
+    def test_getitem_variable_path(self, key, example_regional_nemodatatree):
+        # -- Verify NEMODataArray is returned with & without leading '/' -- #
+        result = example_regional_nemodatatree[key]
+        assert isinstance(result, NEMODataArray)
+        assert result.grid == "gridT"
+        xr.testing.assert_identical(result.data, example_regional_nemodatatree["gridT"]["thetao_con"])
+
     @pytest.mark.parametrize("dom", [".", "1"])
     def test_get_dom_properties(self, dom):
         # -- Create NEMODataTree instance -- #

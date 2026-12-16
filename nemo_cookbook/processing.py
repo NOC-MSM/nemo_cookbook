@@ -231,6 +231,9 @@ def _check_grid_datasets(d: dict[str, xr.Dataset]) -> dict[str, xr.Dataset]:
             "input dictionary should contain only (str: xarray Dataset) entries."
         )
 
+    # Shallow copy input dictionary & datasets to avoid modifying user inputs:
+    d = {key: ds.copy(deep=False) for key, ds in d.items()}
+
     for key in grid_keys:
         if key not in d.keys():
             # Populate missing NEMO grid with empty xarray.Dataset:
@@ -241,9 +244,37 @@ def _check_grid_datasets(d: dict[str, xr.Dataset]) -> dict[str, xr.Dataset]:
 
     # Combining sea ice and scalar variables both stored on T-grid:
     if ("gridT" in d.keys()) and ("icemod" in d.keys()):
-        d["gridT"] = xr.merge([d["gridT"], d["icemod"]], compat="override", join="override")
+        d["gridT"] = _merge_icemod(ds_gridT=d["gridT"], ds_icemod=d["icemod"])
 
     return d
+
+
+def _merge_icemod(ds_gridT: xr.Dataset, ds_icemod: xr.Dataset) -> xr.Dataset:
+    """
+    Merge sea ice variables into the NEMO model T-grid dataset.
+
+    Both datasets must share identical index coordinates (e.g., `time_counter`),
+    such that sea ice variables are never silently relabelled.
+
+    Parameters
+    ----------
+    ds_gridT : xr.Dataset
+        NEMO model T-grid dataset.
+    ds_icemod : xr.Dataset
+        NEMO model icemod dataset defined on T-points.
+
+    Returns
+    -------
+    xr.Dataset
+        T-grid dataset including sea ice variables.
+    """
+    try:
+        return xr.merge([ds_gridT, ds_icemod], compat="override", join="exact")
+    except ValueError as e:
+        raise ValueError(
+            "icemod and gridT datasets must share identical index coordinates "
+            "(e.g., time_counter) to be combined on the NEMO model T-grid."
+        ) from e
 
 
 def _open_grid_datasets(
@@ -312,13 +343,7 @@ def _open_grid_datasets(
 
     if "icemod" in d_data.keys():
         # Combining sea ice and scalar variables both defined on T-points:
-        d_data.update(
-            {
-                "gridT": xr.merge(
-                    [d_data["gridT"], d_data["icemod"]], compat="override", join="override"
-                )
-            }
-        )
+        d_data["gridT"] = _merge_icemod(ds_gridT=d_data["gridT"], ds_icemod=d_data["icemod"])
         del d_data["icemod"]
 
     return d_data
@@ -384,26 +409,26 @@ def _add_scale_factors_and_coords(
                     f"glam{grid_type}": ds_domain[f"glam{hgrid_type}"]
                     }
 
-        if vco == "1d":
-            # Use 1-dimensional vertical reference coords:
-            if f"gdep{vgrid_type}_1d" in ds_domain.data_vars:
-                d_coords[f"depth{grid_type}"] = ds_domain[f"gdep{vgrid_type}_1d"].rename({"nav_lev": f"depth{grid_type}"})
-        elif vco == "3d":
-            # Use 3-dimensional vertical reference coords:
-            # Note: T/U/V/F grid are vertically co-located -> use (gdep_0).
-            if f"gdep{vgrid_type}_0" in ds_domain.data_vars:
-                d_coords[f"depth{grid_type}"] = ds_domain[f"gdep{vgrid_type}_0"].rename({"nav_lev": f"depth{grid_type}"})
-            else:
-                raise KeyError(
-                    f"missing required 3-dimensional vertical reference coordinate 'gdep{vgrid_type}_0' in domain dataset."
-                )
-
-        ds_grid = ds_grid.assign_coords(d_coords)
-
-    except AttributeError as e:
-        raise AttributeError(
-            f"missing required {grid_type}-grid scale factor in domain dataset"
+    except KeyError as e:
+        raise KeyError(
+            f"missing required {grid_type.upper()}-grid scale factor or coordinate in domain dataset: {e}"
         ) from e
+
+    if vco == "1d":
+        # Use 1-dimensional vertical reference coords:
+        if f"gdep{vgrid_type}_1d" in ds_domain.data_vars:
+            d_coords[f"depth{grid_type}"] = ds_domain[f"gdep{vgrid_type}_1d"].rename({"nav_lev": f"depth{grid_type}"})
+    elif vco == "3d":
+        # Use 3-dimensional vertical reference coords:
+        # Note: T/U/V/F grid are vertically co-located -> use (gdep_0).
+        if f"gdep{vgrid_type}_0" in ds_domain.data_vars:
+            d_coords[f"depth{grid_type}"] = ds_domain[f"gdep{vgrid_type}_0"].rename({"nav_lev": f"depth{grid_type}"})
+        else:
+            raise KeyError(
+                f"missing required 3-dimensional vertical reference coordinate 'gdep{vgrid_type}_0' in domain dataset."
+            )
+
+    ds_grid = ds_grid.assign_coords(d_coords)
 
     # Reference vertical scale factors and water column heights:
     if vco_ref and (f"e3{grid_type}_0" in ds_domain.data_vars):
@@ -491,7 +516,7 @@ def _add_land_sea_masks(
             ds_grid[f"{grid_type}maskutil"] = read_dom_maskutil(ds_domain=ds_domain, cd_nat=grid_type.upper(), mask_opensea=mask_opensea)
         else:
             # Define 2-D (unique point) mask from 3-D mask:
-            ds_grid[f"{grid_type}maskutil"] = ds_grid[f"{grid_type}mask"].isel(nav_lev=0).squeeze(drop=True)
+            ds_grid[f"{grid_type}maskutil"] = ds_grid[f"{grid_type}mask"].isel(nav_lev=0, drop=True)
     else:
         if read_mask:
             warnings.warn(
@@ -511,7 +536,7 @@ def _add_land_sea_masks(
             mask_opensea=mask_opensea,
         )
         # Define 2-D (unique point) mask from 3-D mask:
-        ds_grid[f"{grid_type}maskutil"] = ds_grid[f"{grid_type}mask"].isel(nav_lev=0).squeeze(drop=True)
+        ds_grid[f"{grid_type}maskutil"] = ds_grid[f"{grid_type}mask"].isel(nav_lev=0, drop=True)
 
     return ds_grid
 
@@ -587,8 +612,13 @@ def _add_domain_vars(
     """
     # -- Open Domain Dataset -- #
     if "domain" in d_grids:
-        # Remove singleton dimensions from domain dataset:
-        domain = d_grids["domain"].squeeze(drop=True)
+        # Remove singleton dimensions (e.g., time_counter) from domain dataset,
+        # retaining core dimensions:
+        domain = d_grids["domain"]
+        domain = domain.squeeze(
+            dim=[dim for dim in domain.dims if dim not in ("nav_lev", "y", "x") and domain.sizes[dim] == 1],
+            drop=True,
+        )
         # Drop legacy domain coordinates to prevent broadcasting conflicts:
         for coord in ("time_counter", "nav_lon", "nav_lat", "nav_lev", "y", "x"):
             if coord in domain:
@@ -598,6 +628,12 @@ def _add_domain_vars(
 
     # -- Add Domain Variables -- #
     for grid_type in ["t", "u", "v", "w", "f"]:
+        # Drop legacy grid coordinates to prevent misalignment with domain variables:
+        ds_grid = d_grids[f"grid{grid_type.upper()}"]
+        d_grids[f"grid{grid_type.upper()}"] = ds_grid.drop_vars(
+            [coord for coord in ("nav_lev", "y", "x") if coord in ds_grid.coords]
+        )
+
         # Add land-sea masks:
         d_grids[f"grid{grid_type.upper()}"] = _add_land_sea_masks(grid_type=grid_type,
                                                                   ds_grid=d_grids[f"grid{grid_type.upper()}"],
@@ -678,7 +714,6 @@ def _process_grid(
     """
     # Define variable names and dimension mappings:
     grid_type = grid[-1].lower()
-    mask_name = f"{label}{grid_type}mask"
 
     # Rename horizontal dimensions of grid:
     data = d_grids[grid].rename_dims({"y": j_name, "x": i_name})
@@ -693,10 +728,6 @@ def _process_grid(
         d_vars.update({f"depth{grid_type}": f"{label}depth{grid_type}"})
     if "nav_lev" in data.dims:
         d_vars.update({"nav_lev": k_name})
-
-    # Rename mask variable:
-    if mask_name in data.data_vars:
-        d_vars.update({mask_name: f"{label}{mask_name}"})
 
     data = data.rename(d_vars)
 
@@ -872,7 +903,8 @@ def _process_parent(
         )
 
     # Define root node inheritable coords & attrs from first non-domain grid.
-    root_name = next(iter([grid for grid in d_parent.keys() if grid != "domain"]))
+    # Default to T-grid when only the domain is provided:
+    root_name = next(iter([grid for grid in d_parent.keys() if grid != "domain"]), "gridT")
     # Handle case where icemod is only non-domain grid:
     root_name = "gridT" if root_name == "icemod" else root_name
     d_root = d_proc_grids[root_name].drop_dims(["j", "i", "k"])
@@ -1100,6 +1132,39 @@ def _process_child(
     return d_out
 
 
+_NEST_KEYS = ("parent", "rx", "ry", "imin", "imax", "jmin", "jmax", "iperio")
+
+
+def _validate_nest(key: str, nests: dict[str, dict]) -> None:
+    """
+    Validate the properties of a NEMO nested (child or grandchild) domain.
+
+    Parameters
+    ----------
+    key : str
+        Number of the nested domain (e.g., '1', '2').
+    nests : dict[str, dict]
+        Dictionary describing the properties of nested domains.
+
+    Raises
+    ------
+    ValueError
+        If the nested domain is not numbered with a single digit (1-9).
+    KeyError
+        If the nested domain or any of its required properties are missing
+        from the nests dictionary.
+    """
+    if str(key) not in [str(n) for n in range(1, 10)]:
+        raise ValueError(
+            f"NEMO nested domain '{key}' must be numbered with a single digit (1-9)."
+        )
+    if key not in nests.keys():
+        raise KeyError(f"nested domain '{key}' not found in nests dict.")
+    missing = [prop for prop in _NEST_KEYS if prop not in nests[key].keys()]
+    if missing:
+        raise KeyError(f"nests dict '{key}' is missing required keys {missing}.")
+
+
 def create_datatree_dict(
     d_parent: dict[str, xr.Dataset] | dict[str, str],
     d_child: dict[str, dict[str, xr.Dataset]] | None = None,
@@ -1163,6 +1228,18 @@ def create_datatree_dict(
     # Define default open_kwargs:
     if open_kwargs is None:
         open_kwargs = {}
+
+    # -- Validate nested domains -- #
+    if (d_child is not None or d_grandchild is not None) and nests is None:
+        raise ValueError(
+            "`nests` dictionary must be provided when defining NEMO child or grandchild domains."
+        )
+    if d_grandchild is not None and d_child is None:
+        raise ValueError(
+            "NEMO grandchild domains require their parent child domains to be defined."
+        )
+    for key in list(d_child or {}) + list(d_grandchild or {}):
+        _validate_nest(key=key, nests=nests)
 
     # -- Assign the parent domain -- #
     d_tree = _process_parent(

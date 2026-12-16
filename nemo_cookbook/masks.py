@@ -18,6 +18,39 @@ from skimage import measure
 from nemo_cookbook.lbc import _apply_lbc_nfd
 
 
+def _validate_mask_dtype(
+        da: xr.DataArray,
+        name: str
+) -> xr.DataArray:
+    """
+    Verify a land/ocean mask read from source has an integer or boolean dtype.
+
+    Integer masks are converted lazily to boolean following the NEMO convention
+    of 0 = land and 1 = ocean (i.e., all non-zero values are True).
+
+    Parameters
+    ----------
+    da : xr.DataArray
+        Land/ocean mask read from source.
+    name : str
+        Name of mask variable (used in error messages).
+
+    Returns
+    -------
+    xr.DataArray
+        Boolean land/ocean mask (True = ocean).
+    """
+    if np.issubdtype(da.dtype, np.integer) or np.issubdtype(da.dtype, np.bool_):
+        return da.astype(bool)
+
+    raise TypeError(
+        f"'{name}' must have an integer or boolean dtype, found {da.dtype}. "
+        "If read from netCDF, xarray may have decoded a _FillValue attribute; "
+        "open the domain dataset with xarray.open_dataset(..., mask_and_scale=False) "
+        "and use NEMODataTree.from_datasets() instead."
+    )
+
+
 def read_dom_mask(
     ka: xr.DataArray,
     ds_domain: xr.Dataset,
@@ -27,8 +60,9 @@ def read_dom_mask(
     """
     Read 3D land/ocean mask arrays at tracer points (t), velocity points (u, v, w) and vorticity points (f) from domain dataset.
 
-    Expected dimensions are: (y, x) for 2D arrays and (nav_lev) for 1D vertical level array.
-    All dimensions are expected to use zero-based indexing.
+    Expected dimensions are: (nav_lev, y, x) for the 3D mask array and (nav_lev) for the 1D vertical level array. All dimensions are expected to use zero-based indexing.
+
+    Masks must have an integer (0 = land, 1 = ocean) or boolean dtype and are returned as boolean arrays.
 
     Parameters
     ----------
@@ -40,13 +74,12 @@ def read_dom_mask(
         Nature of array grid-points to read land/sea mask for.
         Options are 'T', 'W', 'U', 'V' or 'F'.
     mask_opensea : xr.DataArray, optional
-        All closed seas are masked using mask_opensea, by default
-        no masking is applied.
+        All closed seas are masked using mask_opensea (integer or boolean dtype), by default no masking is applied.
 
     Returns
     -------
     xr.DataArray
-        Read land/ocean mask for the specified grid point type.
+        Boolean land/ocean mask (True = ocean) for the specified grid point type.
     """
     if not isinstance(ka, xr.DataArray):
         raise TypeError("ka must be an xarray DataArray")
@@ -58,19 +91,19 @@ def read_dom_mask(
         raise ValueError("cd_nat must be one of 'T', 'U', 'V', 'W', or 'F'")
 
     # -- Read mask from domain dataset -- #
+    name = f"{cd_nat.lower()}mask"
     try:
-        mask = ds_domain[f"{cd_nat.lower()}mask"]
-    except AttributeError as e:
-        raise AttributeError(
-            f"missing '{cd_nat.lower()}mask' variable in domain dataset"
-        ) from e
+        mask = ds_domain[name]
+    except KeyError as e:
+        raise KeyError(f"missing '{name}' variable in domain dataset") from e
+    mask = _validate_mask_dtype(mask, name=name)
 
     # Update coordinates to use zero-based indexing:
     mask = mask.assign_coords({"nav_lev": ka, "y": mask["y"], "x": mask["x"]})
 
     if mask_opensea is not None:
         # Apply open-sea mask to mask closed seas:
-        mask = mask.where(mask_opensea)
+        mask = mask & _validate_mask_dtype(mask_opensea, name="mask_opensea")
 
     return mask
 
@@ -85,6 +118,8 @@ def read_dom_maskutil(
 
     Expected dimensions are: (y, x) for 2D arrays. All dimensions are expected to use zero-based indexing.
 
+    Masks must have an integer (0 = land, 1 = ocean) or boolean dtype and are returned as boolean arrays.
+
     Parameters
     ----------
     ds_domain : xr.Dataset
@@ -93,13 +128,12 @@ def read_dom_maskutil(
         Nature of array grid-points to read land/sea mask for.
         Options are 'T', 'W', 'U', 'V' or 'F'.
     mask_opensea : xr.DataArray, optional
-        All closed seas are masked using mask_opensea, by default
-        no masking is applied.
+        All closed seas are masked using mask_opensea (integer or boolean dtype), by default no masking is applied.
 
     Returns
     -------
     xr.DataArray
-        Read land/ocean mask for the specified grid point type.
+        Boolean land/ocean mask (True = ocean) for the specified grid point type.
     """
     if not isinstance(ds_domain, xr.Dataset):
         raise TypeError("ds_domain must be an xarray Dataset")
@@ -107,19 +141,19 @@ def read_dom_maskutil(
         raise ValueError("cd_nat must be one of 'T', 'U', 'V', 'W', or 'F'")
 
     # -- Read mask from domain dataset -- #
+    name = f"{cd_nat.lower()}maskutil"
     try:
-        mask = ds_domain[f"{cd_nat.lower()}maskutil"]
-    except AttributeError as e:
-        raise AttributeError(
-            f"missing '{cd_nat.lower()}maskutil' variable in domain dataset"
-        ) from e
+        mask = ds_domain[name]
+    except KeyError as e:
+        raise KeyError(f"missing '{name}' variable in domain dataset") from e
+    mask = _validate_mask_dtype(mask, name=name)
 
     # Update coordinates to use zero-based indexing:
     mask = mask.assign_coords({"y": mask["y"], "x": mask["x"]})
 
     if mask_opensea is not None:
         # Apply open-sea mask to mask closed seas:
-        mask = mask.where(mask_opensea)
+        mask = mask & _validate_mask_dtype(mask_opensea, name="mask_opensea")
 
     return mask
 

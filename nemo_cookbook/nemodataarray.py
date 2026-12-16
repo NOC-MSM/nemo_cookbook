@@ -108,7 +108,8 @@ class NEMODataArray:
         self._dom_suffix = dom_suffix
         self._grid_suffix = grid_suffix
         if dom == ".":
-            self._nftype = self._tree.attrs.get("nftype", None)
+            # Grid node nftype is updated when clipping (e.g., None for regional subsets):
+            self._nftype = self._tree[self._grid].attrs.get("nftype", self._tree.attrs.get("nftype", None))
         else:
             self._nftype = None
 

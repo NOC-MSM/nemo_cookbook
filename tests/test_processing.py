@@ -199,7 +199,26 @@ class TestCheckGridDatasets():
         assert set(result.keys()) == set(grid_keys)
         for key in grid_keys:
             assert isinstance(result[key], xr.Dataset)
-    
+
+class TestMergeIcemod():
+    def test_merge_icemod(self):
+        # -- Create example T-grid & icemod datasets with identical time_counter -- #
+        ds_gridT = xr.Dataset({"tos": ("time_counter", [1.0, 2.0])}, coords={"time_counter": [0, 1]})
+        ds_icemod = xr.Dataset({"siconc": ("time_counter", [0.1, 0.2])}, coords={"time_counter": [0, 1]})
+        # -- Verify sea ice variables are merged into T-grid dataset -- #
+        result = processing._merge_icemod(ds_gridT=ds_gridT, ds_icemod=ds_icemod)
+        assert set(result.data_vars) == {"tos", "siconc"}
+        np.testing.assert_array_equal(result["time_counter"].values, [0, 1])
+        np.testing.assert_allclose(result["siconc"].values, [0.1, 0.2])
+
+    def test_merge_icemod_time_mismatch(self):
+        # -- Create example T-grid & icemod datasets with mismatched time_counter -- #
+        ds_gridT = xr.Dataset({"tos": ("time_counter", [1.0, 2.0])}, coords={"time_counter": [0, 1]})
+        ds_icemod = xr.Dataset({"siconc": ("time_counter", [0.1, 0.2])}, coords={"time_counter": [1, 2]})
+        # -- Verify ValueError rather than silently relabelling sea ice variables -- #
+        with pytest.raises(ValueError, match=re.escape("icemod and gridT datasets must share identical index coordinates")):
+            processing._merge_icemod(ds_gridT=ds_gridT, ds_icemod=ds_icemod)
+
 
 class TestOpenGridDatasets():
     def test_missing_domain_key(self):
@@ -253,3 +272,68 @@ class TestOpenGridDatasets():
         assert isinstance(result, dict)
         assert all(isinstance(ds, xr.Dataset) for ds in result.values())
         assert result.keys() == {'domain', 'gridT', 'gridU', 'gridV', 'gridW', 'gridF'}
+
+
+class TestCreateDatatreeDictNests():
+    NEST = {"parent": "/", "rx": 3, "ry": 3, "imin": 2, "imax": 5, "jmin": 2, "jmax": 5, "iperio": False}
+
+    @pytest.mark.parametrize("d_child, d_grandchild", [({"1": {}}, None), (None, {"2": {}})])
+    def test_missing_nests(self, d_child, d_grandchild):
+        # -- Verify ValueError when nests dict is missing -- #
+        expected_str = "`nests` dictionary must be provided when defining NEMO child or grandchild domains."
+        with pytest.raises(ValueError, match=re.escape(expected_str)):
+            processing.create_datatree_dict(d_parent={}, d_child=d_child, d_grandchild=d_grandchild, nests=None)
+
+    def test_grandchild_without_child(self):
+        # -- Verify ValueError when grandchild domain has no child domain -- #
+        expected_str = "NEMO grandchild domains require their parent child domains to be defined."
+        with pytest.raises(ValueError, match=re.escape(expected_str)):
+            processing.create_datatree_dict(d_parent={}, d_grandchild={"2": {}}, nests={"2": self.NEST})
+
+    @pytest.mark.parametrize("key", ["10", "0", "a"])
+    def test_invalid_nest_number(self, key):
+        # -- Verify ValueError for nested domains not numbered with a single digit (1-9) -- #
+        expected_str = f"NEMO nested domain '{key}' must be numbered with a single digit (1-9)."
+        with pytest.raises(ValueError, match=re.escape(expected_str)):
+            processing.create_datatree_dict(d_parent={}, d_child={key: {}}, nests={key: self.NEST})
+
+    def test_nest_not_found(self):
+        # -- Verify KeyError when nested domain is missing from nests dict -- #
+        with pytest.raises(KeyError, match=re.escape("nested domain '1' not found in nests dict.")):
+            processing.create_datatree_dict(d_parent={}, d_child={"1": {}}, nests={"2": self.NEST})
+
+    @pytest.mark.parametrize("missing", ["parent", "rx", "iperio"])
+    def test_nest_missing_keys(self, missing):
+        # -- Verify KeyError when nests dict is missing required keys -- #
+        nest = {key: value for key, value in self.NEST.items() if key != missing}
+        with pytest.raises(KeyError, match=re.escape(f"nests dict '1' is missing required keys ['{missing}'].")):
+            processing.create_datatree_dict(d_parent={}, d_child={"1": {}}, nests={"1": nest})
+
+
+class TestAddScaleFactorsAndCoords():
+    @staticmethod
+    def _domain(drop: str | None = None) -> xr.Dataset:
+        """Create a synthetic domain dataset with T-grid scale factors & coordinates."""
+        ds = xr.Dataset({var: (("y", "x"), np.ones((2, 3))) for var in ["e1t", "e2t", "glamt", "gphit"]})
+        ds["gdept_1d"] = ("nav_lev", np.arange(4.0))
+        return ds.drop_vars(drop) if drop is not None else ds
+
+    def test_add_scale_factors_and_coords(self):
+        # -- Verify T-grid scale factors & coordinates are added -- #
+        result = processing._add_scale_factors_and_coords(grid_type="t", ds_grid=xr.Dataset(), ds_domain=self._domain())
+        assert {"e1t", "e2t"}.issubset(result.data_vars)
+        assert {"glamt", "gphit", "deptht"}.issubset(result.coords)
+
+    @pytest.mark.parametrize("var", ["e1t", "e2t", "glamt", "gphit"])
+    def test_missing_scale_factor_or_coord(self, var):
+        # -- Verify KeyError naming the missing domain variable -- #
+        expected_str = "missing required T-grid scale factor or coordinate in domain dataset"
+        with pytest.raises(KeyError, match=re.escape(expected_str)) as exc:
+            processing._add_scale_factors_and_coords(grid_type="t", ds_grid=xr.Dataset(), ds_domain=self._domain(drop=var))
+        assert var in str(exc.value)
+
+    def test_missing_3d_vertical_coord(self):
+        # -- Verify specific KeyError for missing 3-dimensional vertical reference coordinates -- #
+        expected_str = "missing required 3-dimensional vertical reference coordinate 'gdept_0' in domain dataset."
+        with pytest.raises(KeyError, match=re.escape(expected_str)):
+            processing._add_scale_factors_and_coords(grid_type="t", ds_grid=xr.Dataset(), ds_domain=self._domain(), vco="3d")

@@ -217,9 +217,13 @@ class NEMODataTree(xr.DataTree):
             )
         if not isinstance(vco_ref, bool):
             raise TypeError("reference vertical coordinates (`vco_ref`) must be a boolean.")
-        if not isinstance(nbghost_child, (int, type(None))):
+        if isinstance(nbghost_child, bool) or not isinstance(nbghost_child, (int, type(None))):
             raise TypeError(
                 "number of ghost cells along the western/southern boundaries (`nbghost_child`) must be an integer or None."
+            )
+        if nbghost_child is not None and nbghost_child < 0:
+            raise ValueError(
+                "number of ghost cells along the western/southern boundaries (`nbghost_child`) must be a non-negative integer or None."
             )
         if not isinstance(keep_dom_vars, (list, type(None))):
             raise TypeError("`keep_dom_vars` must be a list of strings or None.")
@@ -406,9 +410,13 @@ class NEMODataTree(xr.DataTree):
             raise TypeError("reference vertical coordinates (`vco_ref`) must be a boolean.")
         if not isinstance(keep_dom_vars, (list, type(None))):
             raise TypeError("`keep_dom_vars` must be a list of strings or None.")
-        if not isinstance(nbghost_child, (int, type(None))):
+        if isinstance(nbghost_child, bool) or not isinstance(nbghost_child, (int, type(None))):
             raise TypeError(
                 "number of ghost cells along the western/southern boundaries (`nbghost_child`) must be an integer or None."
+            )
+        if nbghost_child is not None and nbghost_child < 0:
+            raise ValueError(
+                "number of ghost cells along the western/southern boundaries (`nbghost_child`) must be a non-negative integer or None."
             )
 
         # -- Define parent, child, grandchild dataset collections -- #
@@ -481,7 +489,7 @@ class NEMODataTree(xr.DataTree):
         iperio: bool, optional
             Zonal periodicity of the parent domain. Default is None, meaning iperio
             will be inferred from the root group global attributes, otherwise False.
-        
+
         nftype: str, optional
             Type of north fold lateral boundary condition to apply. Default is None,
             meaning nftype will be inferred from the root group global attributes,
@@ -529,10 +537,16 @@ class NEMODataTree(xr.DataTree):
         nemo = super().from_dict(datatree.to_dict())
 
         # -- Update NEMODataTree properties -- #
-        nemo["/"].attrs.update({"nftype": nftype or datatree["/"].attrs.get("nftype", None),
-                                "iperio": iperio or datatree["/"].attrs.get("iperio", False)
-                                })
-        nemo.name = name or datatree["/"].attrs.get("name", None)
+        if nftype is None:
+            nftype = datatree["/"].attrs.get("nftype", None)
+        if iperio is None:
+            iperio = datatree["/"].attrs.get("iperio", False)
+
+        # Update root & parent domain grid nodes (read by NEMODataArray):
+        nemo["/"].attrs.update({"nftype": nftype, "iperio": iperio})
+        for path in nemo._get_grid_paths(dom=".").values():
+            nemo[path].attrs.update({"nftype": nftype, "iperio": iperio})
+        nemo.name = name
 
         # -- Validate NEMO grid node Datasets -- #
         for key in [grid for grid in nemo.groups if grid.startswith("grid")]:
@@ -564,7 +578,7 @@ class NEMODataTree(xr.DataTree):
         iperio: bool, optional
             Zonal periodicity of the parent domain. Default is None, meaning iperio
             will be inferred from the root group global attributes, otherwise False.
-        
+
         nftype: str, optional
             Type of north fold lateral boundary condition to apply. Default is None,
             meaning nftype will be inferred from the root group global attributes,
@@ -608,10 +622,16 @@ class NEMODataTree(xr.DataTree):
         nemo = super().from_dict(datatree.to_dict())
 
         # -- Update NEMODataTree properties -- #
-        nemo["/"].attrs.update({"nftype": nftype or datatree["/"].attrs.get("nftype", None),
-                                "iperio": iperio or datatree["/"].attrs.get("iperio", False)
-                                })
-        nemo.name = name or datatree["/"].attrs.get("name", None)
+        if nftype is None:
+            nftype = datatree["/"].attrs.get("nftype", None)
+        if iperio is None:
+            iperio = datatree["/"].attrs.get("iperio", False)
+
+        # Update root & parent domain grid nodes (read by NEMODataArray):
+        nemo["/"].attrs.update({"nftype": nftype, "iperio": iperio})
+        for path in nemo._get_grid_paths(dom=".").values():
+            nemo[path].attrs.update({"nftype": nftype, "iperio": iperio})
+        nemo.name = name
 
         # -- Validate NEMO grid node Datasets -- #
         for key in [grid for grid in nemo.groups if grid.startswith("grid")]:
@@ -762,9 +782,13 @@ class NEMODataTree(xr.DataTree):
             raise ValueError(
                 "vertical reference coordinates (`vco`) must be '1d' (1-dimensional) or '3d' (3-dimensional)."
             )
-        if not isinstance(nbghost_child, (int, type(None))):
+        if isinstance(nbghost_child, bool) or not isinstance(nbghost_child, (int, type(None))):
             raise TypeError(
                 "number of ghost cells along the western/southern boundaries (`nbghost_child`) must be an integer or None."
+            )
+        if nbghost_child is not None and nbghost_child < 0:
+            raise ValueError(
+                "number of ghost cells along the western/southern boundaries (`nbghost_child`) must be a non-negative integer or None."
             )
 
         # -- Open Virtual Datasets -- #
@@ -829,7 +853,8 @@ class NEMODataTree(xr.DataTree):
         nemo["/"].attrs.update({"nftype": datatree["/"].attrs.get("nftype", None),
                                 "iperio": datatree["/"].attrs.get("iperio", False)
                                 })
-        nemo.name = datatree["/"].attrs.get("name", None)
+        # Retain name of this NEMODataTree:
+        nemo.name = self.name
 
         # -- Validate NEMO grid node Datasets -- #
         for key in [grid for grid in nemo.groups if grid.startswith("grid")]:
@@ -892,7 +917,8 @@ class NEMODataTree(xr.DataTree):
         nemo["/"].attrs.update({"nftype": datatree["/"].attrs.get("nftype", None),
                                 "iperio": datatree["/"].attrs.get("iperio", False)
                                 })
-        nemo.name = datatree["/"].attrs.get("name", None)
+        # Retain name of this NEMODataTree (DataTree names are not stored in attrs):
+        nemo.name = self.name
 
         # -- Validate NEMO grid node Datasets -- #
         for key in [grid for grid in nemo.groups if grid.startswith("grid")]:
@@ -968,8 +994,8 @@ class NEMODataTree(xr.DataTree):
 
         # -- Return NEMODataArray -- #
         if isinstance(item, xr.DataArray) and is_gridpath:
-            var_name = key.split("/")[-1]
-            grid = key.replace(f"/{var_name}", "")
+            # Define grid path relative to root (e.g., '/gridT/tos' -> 'gridT'):
+            grid = key.lstrip("/").rsplit("/", 1)[0]
             item = NEMODataArray(da=item,
                                  tree=self,
                                  grid=grid
@@ -1508,16 +1534,27 @@ class NEMODataTree(xr.DataTree):
                                })
                         )
 
+        # Restore integer & boolean (e.g., land-sea mask) dtypes promoted by .where():
         d_dtypes = {var: self[grid][var].dtype for var in self[grid].dataset.data_vars}
         for var, dtype in d_dtypes.items():
-            if dtype in [np.int32, np.int64, bool]:
+            if np.issubdtype(dtype, np.integer) or np.issubdtype(dtype, np.bool_):
                 grid_clipped[var] = grid_clipped[var].fillna(0).astype(dtype)
 
-        if bbox != (-180, 180, -90, 90):
-            # Update zonal periodicity of grid node:
-            grid_clipped = grid_clipped.assign_attrs({"iperio": False})
+        # -- Update lateral boundary conditions of grid node -- #
+        # Zonal periodicity requires all i-columns:
+        is_iperio = (i_idx.min() == 0) and (i_idx.max() == self[grid].sizes[ijk_names["i"]] - 1)
+        iperio = self[grid].attrs.get("iperio", False)
 
-        # Update shallow copy of NEMODataTree:
+        # North folding requires the northernmost j-row of the original grid:
+        is_nfolding = j_idx.max() == self[grid].sizes[ijk_names["j"]] - 1
+        nftype = self[grid].attrs.get("nftype", self.attrs.get("nftype") if dom == "." else None)
+
+        grid_clipped = grid_clipped.assign_attrs({
+            "iperio": bool(iperio and is_iperio),
+            "nftype": nftype if (is_iperio and is_nfolding) else None,
+        })
+
+        # -- Update shallow copy of NEMODataTree -- #
         self_copy = self.copy()
         self_copy[grid].dataset = grid_clipped
 
@@ -1575,35 +1612,32 @@ class NEMODataTree(xr.DataTree):
         # -- Clip grids to given bounding box -- #
         if not grid_paths:
             raise ValueError(f"NEMO model domain '{dom}' not found in the DataTree.")
-        else:
-            for grid in grid_paths.values():
-                # Identify grid type:
-                grid_suffix = self._get_properties(grid=grid)
+        if "gridT" not in grid_paths:
+            raise ValueError(f"NEMO model domain '{dom}' must include a T-grid to clip to a bounding box.")
 
-                if grid_suffix == "t":
-                    # Clip shallow copy of NEMODataTree T-grid using lon/lat bbox:
-                    self_copy = self.copy().clip_grid(grid=grid, bbox=bbox)
-                    # Store (i, j) coords of bbox on T-grid:
-                    i_bbox = self_copy[grid][i_name]
-                    j_bbox = self_copy[grid][j_name]
+        # Clip shallow copy of NEMODataTree T-grid using lon/lat bbox:
+        self_copy = self.copy().clip_grid(grid=grid_paths["gridT"], bbox=bbox)
+        # Store (i, j) coords & lateral boundary conditions of bbox on T-grid:
+        i_bbox = self_copy[grid_paths["gridT"]][i_name]
+        j_bbox = self_copy[grid_paths["gridT"]][j_name]
+        d_lbc = {key: self_copy[grid_paths["gridT"]].attrs[key] for key in ("iperio", "nftype")}
 
-                else:
-                    # Clip adjacent horizontal grid using (i, j) coords of clipped T-grid:
-                    match grid_suffix:
-                        case "u":
-                            grid_clipped = self[grid].dataset.sel({i_name: i_bbox + 0.5, j_name: j_bbox})
-                        case "v":
-                            grid_clipped = self[grid].dataset.sel({i_name: i_bbox, j_name: j_bbox + 0.5})
-                        case "w":
-                            grid_clipped = self[grid].dataset.sel({i_name: i_bbox, j_name: j_bbox})
-                        case "f":
-                            grid_clipped = self[grid].dataset.sel({i_name: i_bbox + 0.5, j_name: j_bbox + 0.5})
+        for grid in [path for key, path in grid_paths.items() if key != "gridT"]:
+            # Clip adjacent horizontal grid using (i, j) coords of clipped T-grid:
+            match self._get_properties(grid=grid):
+                case "u":
+                    grid_clipped = self[grid].dataset.sel({i_name: i_bbox + 0.5, j_name: j_bbox})
+                case "v":
+                    grid_clipped = self[grid].dataset.sel({i_name: i_bbox, j_name: j_bbox + 0.5})
+                case "w":
+                    grid_clipped = self[grid].dataset.sel({i_name: i_bbox, j_name: j_bbox})
+                case "f":
+                    grid_clipped = self[grid].dataset.sel({i_name: i_bbox + 0.5, j_name: j_bbox + 0.5})
 
-                    if bbox != (-180, 180, -90, 90):
-                        # Update zonal periodicity of NEMO model grid:
-                        grid_clipped = grid_clipped.assign_attrs({"iperio": False})
-                    # Update shallow copy of NEMODataTree:
-                    self_copy[grid].dataset = grid_clipped
+            # Update lateral boundary conditions to match clipped T-grid:
+            grid_clipped = grid_clipped.assign_attrs(d_lbc)
+            # Update shallow copy of NEMODataTree:
+            self_copy[grid].dataset = grid_clipped
 
         return self_copy
 
@@ -2019,9 +2053,10 @@ class NEMODataTree(xr.DataTree):
         j_sec = [j_start, j_end]
 
         # -- Extract meridional section at specified latitude -- #
-        nemo_geo = nemo_geo.isel({i_name: slice(int(i_sec)-1, int(i_sec)+1),
-                                  j_name: slice(j_sec[0]-1, j_sec[1]+1)
-                                  })
+        # Select adjacent T/V-points required for interpolation using labels (e.g., i_sec ± 0.5):
+        nemo_geo = nemo_geo.sel({i_name: slice(i_sec - 0.5, i_sec + 1),
+                                 j_name: slice(j_sec[0], j_sec[1] + 1.5)
+                                 })
         # Transform scalar T-grid variables to U-point grid:
         if scalar_vars is not None:
             for var in scalar_vars:
@@ -2188,9 +2223,10 @@ class NEMODataTree(xr.DataTree):
         i_sec = [i_start, i_end]
 
         # -- Extract zonal section at specified latitude -- #
-        nemo_geo = nemo_geo.isel({i_name: slice(i_sec[0]-1, i_sec[1]+1),
-                                  j_name: slice(int(j_sec)-1, int(j_sec)+1)
-                                  })
+        # Select adjacent T/U-points required for interpolation using labels (e.g., j_sec ± 0.5):
+        nemo_geo = nemo_geo.sel({i_name: slice(i_sec[0], i_sec[1] + 1.5),
+                                 j_name: slice(j_sec - 0.5, j_sec + 1)
+                                 })
         # Transform scalar T-grid variables to V-point grid:
         if scalar_vars is not None:
             for var in scalar_vars:
@@ -2424,7 +2460,7 @@ class NEMODataTree(xr.DataTree):
 
             if vco_ref:
                 # Add reference vertical scale factors and water column heights:
-                var_list.extend([f"e3{grid_suffix}_0", f"h_{grid_suffix}0"])
+                var_list.extend([f"e3{grid_suffix}_0", f"h{grid_suffix}_0"])
 
             for var in var_list:
                 if var in self[grid_paths[f"grid{grid_suffix.upper()}"]].variables:

@@ -45,6 +45,9 @@ class TestNEMODataTreeMerge():
         # -- Verify NEMODataTree is returned -- #
         nemo_merged = nemo.merge([nemo_partial], compat="no_conflicts")
         assert isinstance(nemo_merged, NEMODataTree)
+        # Expect name of NEMODataTree to be retained:
+        assert nemo.name is not None
+        assert nemo_merged.name == nemo.name
         for node in nemo.groups:
             assert node in nemo_merged.groups
 
@@ -87,6 +90,9 @@ class TestNEMODataTreeConcat():
         # -- Verify NEMODataTree is returned -- #
         nemo_concat = nemo.concat([nemo], dim=ens)
         assert isinstance(nemo_concat, NEMODataTree)
+        # Expect name of NEMODataTree to be retained:
+        assert nemo.name is not None
+        assert nemo_concat.name == nemo.name
 
         # -- Verify new ensemble dimension exists -- #
         for node in nemo.groups:
@@ -251,12 +257,80 @@ class TestClipGrid():
         assert nemo_clipped[grid][f"gphi{grid_suffix}"].min() >= bbox[2]
         assert nemo_clipped[grid][f"gphi{grid_suffix}"].max() <= bbox[3]
 
+        # Expect land-sea masks to remain boolean:
+        assert nemo_clipped[grid][f"{grid_suffix}mask"].dtype == bool
+        assert nemo_clipped[grid][f"{grid_suffix}maskutil"].dtype == bool
+
+    @pytest.mark.parametrize("grid", ["gridT", "gridU", "gridV", "gridW", "gridF"])
+    def test_clip_grid_read_int8_mask(self, grid, example_regional_nemodatatree):
+        # -- Construct NEMODataTree from domain_cfg with int8 masks (as written by NEMO) -- #
+        ds_domcfg = example_regional_nemodatatree.to_domain_cfg(dom=".", vco_ref=False)
+        for var in ds_domcfg.data_vars:
+            if "mask" in var:
+                ds_domcfg[var] = ds_domcfg[var].astype(np.int8)
+
+        nemo = NEMODataTree.from_datasets(datasets={"parent": {"domain": ds_domcfg}}, read_mask=True)
+        grid_suffix = grid[-1].lower()
+        mask = nemo[grid][f"{grid_suffix}mask"]
+        assert mask.dtype == bool
+
+        # -- Verify land-sea masks remain boolean & are False outside bbox -- #
+        bbox = (40, 62, -50, -32)
+        nemo_clipped = nemo.clip_grid(grid=grid, bbox=bbox)
+        mask_clipped = nemo_clipped[grid][f"{grid_suffix}mask"]
+        assert mask_clipped.dtype == bool
+        assert nemo_clipped[grid][f"{grid_suffix}maskutil"].dtype == bool
+        assert mask_clipped.sum() > 0
+        assert mask_clipped.sum() <= mask.sum()
+
+    @pytest.mark.parametrize(
+            "bbox, expected_iperio, expected_nftype",
+            [((-180, 180, -90, 20), True, None),  # All i-columns, excluding north fold.
+             ((-180, 180, 0, 90), True, "T"),  # All i-columns, including north fold.
+             ((-45, 60, -25, 30), False, None),  # Regional subset.
+             ])
+    def test_clip_grid_lbc_attrs(self, bbox, expected_iperio, expected_nftype, example_global_nemodatatree):
+        # -- Verify lateral boundary conditions of clipped grid node -- #
+        nemo_clipped = example_global_nemodatatree.clip_grid(grid="gridT", bbox=bbox)
+        assert nemo_clipped["gridT"].attrs["iperio"] is expected_iperio
+        assert nemo_clipped["gridT"].attrs["nftype"] == expected_nftype
+        assert nemo_clipped["gridT/thetao_con"].nftype == expected_nftype
+        assert nemo_clipped["gridT/thetao_con"].iperio is expected_iperio
+
 class TestClipDomain():
     @pytest.mark.parametrize("bbox", [[0, 1, 0, 2], (0, 1), "0 1 2 3"])
     def test_bbox_type(self, bbox, example_global_nemodatatree):
         # -- Verify ValueError is raised for invalid bbox -- #
         with pytest.raises(ValueError, match=re.escape("bounding box must be a tuple (lon_min, lon_max, lat_min, lat_max).")):
             example_global_nemodatatree.clip_grid(grid="gridT", bbox=bbox)
+
+    @pytest.mark.parametrize(
+            "bbox, expected_iperio, expected_nftype",
+            [((-180, 180, -90, 20), True, None),
+             ((-180, 180, 0, 90), True, "T"),
+             ((-45, 60, -25, 30), False, None),
+             ])
+    def test_clip_domain_lbc_attrs(self, bbox, expected_iperio, expected_nftype, example_global_nemodatatree):
+        # -- Verify all grid nodes share lateral boundary conditions of clipped T-grid -- #
+        nemo_clipped = example_global_nemodatatree.clip_domain(dom=".", bbox=bbox)
+        for grid in ["gridT", "gridU", "gridV", "gridW", "gridF"]:
+            assert nemo_clipped[grid].attrs["iperio"] is expected_iperio
+            assert nemo_clipped[grid].attrs["nftype"] == expected_nftype
+
+    def test_clip_domain_node_order(self, example_global_nemodatatree):
+        # -- Create NEMODataTree with T-grid as the final grid node (e.g., alphabetical order from Zarr) -- #
+        nemo = example_global_nemodatatree
+        d_tree = nemo.to_dict()
+        order = ["/", "/gridF", "/gridU", "/gridV", "/gridW", "/gridT"]
+        nemo_reordered = NEMODataTree.from_dict({path: d_tree[path] for path in order})
+        assert list(nemo_reordered._get_grid_paths(dom=".").values())[0] == "gridF"
+
+        # -- Verify clipped domain is independent of grid node order -- #
+        bbox = (-45, 60, -25, 30)
+        nemo_clipped = nemo.clip_domain(dom=".", bbox=bbox)
+        nemo_reordered_clipped = nemo_reordered.clip_domain(dom=".", bbox=bbox)
+        for grid in ["gridT", "gridU", "gridV", "gridW", "gridF"]:
+            assert nemo_reordered_clipped[grid].dataset.identical(nemo_clipped[grid].dataset)
 
     @pytest.mark.parametrize("dom_type", ["global", "regional"])
     def test_clip_domain(self, dom_type, example_global_nemodatatree, example_regional_nemodatatree):
@@ -619,6 +693,21 @@ class TestExtractMeridionalSection():
         assert "thetao_con" in ds_bdy.data_vars
         assert ds_bdy['thetao_con'].dims == ("time_counter", "k", "bdy")
 
+    def test_extract_meridional_section_clipped(self, example_regional_nemodatatree):
+        # -- Clip NEMO model domain such that (i, j) labels no longer start at 1 -- #
+        nemo = example_regional_nemodatatree
+        nemo_clipped = nemo.clip_domain(dom=".", bbox=(35, 62, -55, -25))
+        assert nemo_clipped["gridT"]["i"][0] > 1 and nemo_clipped["gridT"]["j"][0] > 1
+
+        # -- Verify meridional section is unchanged by clipping -- #
+        kwargs = dict(lon=40, lat_min=-50, lat_max=-30, v_vars=["vo"], scalar_vars=["thetao_con"], dom=".")
+        ds_bdy = nemo.extract_meridional_section(**kwargs)
+        ds_bdy_clipped = nemo_clipped.extract_meridional_section(**kwargs)
+        np.testing.assert_array_equal(ds_bdy_clipped["i_bdy"].values, ds_bdy["i_bdy"].values)
+        np.testing.assert_array_equal(ds_bdy_clipped["j_bdy"].values, ds_bdy["j_bdy"].values)
+        for var in ["uo", "vo", "thetao_con"]:
+            np.testing.assert_allclose(ds_bdy_clipped[var].values, ds_bdy[var].values, equal_nan=True)
+
     def test_extract_meridional_section_nested(self, example_nested_nemodatatree):
         nemo = example_nested_nemodatatree
         ds_merid = nemo.extract_meridional_section(
@@ -730,6 +819,21 @@ class TestExtractZonalSection():
         assert ds_bdy['vo'].dims == ("time_counter", "k", "bdy")
         assert "thetao_con" in ds_bdy.data_vars
         assert ds_bdy['thetao_con'].dims == ("time_counter", "k", "bdy")
+
+    def test_extract_zonal_section_clipped(self, example_regional_nemodatatree):
+        # -- Clip NEMO model domain such that (i, j) labels no longer start at 1 -- #
+        nemo = example_regional_nemodatatree
+        nemo_clipped = nemo.clip_domain(dom=".", bbox=(28, 62, -55, -20))
+        assert nemo_clipped["gridT"]["i"][0] > 1 and nemo_clipped["gridT"]["j"][0] > 1
+
+        # -- Verify zonal section is unchanged by clipping -- #
+        kwargs = dict(lat=-30, lon_min=30, lon_max=50, u_vars=["uo"], scalar_vars=["thetao_con"], dom=".")
+        ds_bdy = nemo.extract_zonal_section(**kwargs)
+        ds_bdy_clipped = nemo_clipped.extract_zonal_section(**kwargs)
+        np.testing.assert_array_equal(ds_bdy_clipped["i_bdy"].values, ds_bdy["i_bdy"].values)
+        np.testing.assert_array_equal(ds_bdy_clipped["j_bdy"].values, ds_bdy["j_bdy"].values)
+        for var in ["uo", "vo", "thetao_con"]:
+            np.testing.assert_allclose(ds_bdy_clipped[var].values, ds_bdy[var].values, equal_nan=True)
 
     def test_extract_zonal_section_nested(self, example_nested_nemodatatree):
         nemo = example_nested_nemodatatree
