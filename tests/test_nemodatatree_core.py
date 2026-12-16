@@ -45,6 +45,9 @@ class TestNEMODataTreeMerge():
         # -- Verify NEMODataTree is returned -- #
         nemo_merged = nemo.merge([nemo_partial], compat="no_conflicts")
         assert isinstance(nemo_merged, NEMODataTree)
+        # Expect name of NEMODataTree to be retained:
+        assert nemo.name is not None
+        assert nemo_merged.name == nemo.name
         for node in nemo.groups:
             assert node in nemo_merged.groups
 
@@ -87,6 +90,9 @@ class TestNEMODataTreeConcat():
         # -- Verify NEMODataTree is returned -- #
         nemo_concat = nemo.concat([nemo], dim=ens)
         assert isinstance(nemo_concat, NEMODataTree)
+        # Expect name of NEMODataTree to be retained:
+        assert nemo.name is not None
+        assert nemo_concat.name == nemo.name
 
         # -- Verify new ensemble dimension exists -- #
         for node in nemo.groups:

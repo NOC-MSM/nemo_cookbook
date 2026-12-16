@@ -217,9 +217,13 @@ class NEMODataTree(xr.DataTree):
             )
         if not isinstance(vco_ref, bool):
             raise TypeError("reference vertical coordinates (`vco_ref`) must be a boolean.")
-        if not isinstance(nbghost_child, (int, type(None))):
+        if isinstance(nbghost_child, bool) or not isinstance(nbghost_child, (int, type(None))):
             raise TypeError(
                 "number of ghost cells along the western/southern boundaries (`nbghost_child`) must be an integer or None."
+            )
+        if nbghost_child is not None and nbghost_child < 0:
+            raise ValueError(
+                "number of ghost cells along the western/southern boundaries (`nbghost_child`) must be a non-negative integer or None."
             )
         if not isinstance(keep_dom_vars, (list, type(None))):
             raise TypeError("`keep_dom_vars` must be a list of strings or None.")
@@ -406,9 +410,13 @@ class NEMODataTree(xr.DataTree):
             raise TypeError("reference vertical coordinates (`vco_ref`) must be a boolean.")
         if not isinstance(keep_dom_vars, (list, type(None))):
             raise TypeError("`keep_dom_vars` must be a list of strings or None.")
-        if not isinstance(nbghost_child, (int, type(None))):
+        if isinstance(nbghost_child, bool) or not isinstance(nbghost_child, (int, type(None))):
             raise TypeError(
                 "number of ghost cells along the western/southern boundaries (`nbghost_child`) must be an integer or None."
+            )
+        if nbghost_child is not None and nbghost_child < 0:
+            raise ValueError(
+                "number of ghost cells along the western/southern boundaries (`nbghost_child`) must be a non-negative integer or None."
             )
 
         # -- Define parent, child, grandchild dataset collections -- #
@@ -774,9 +782,13 @@ class NEMODataTree(xr.DataTree):
             raise ValueError(
                 "vertical reference coordinates (`vco`) must be '1d' (1-dimensional) or '3d' (3-dimensional)."
             )
-        if not isinstance(nbghost_child, (int, type(None))):
+        if isinstance(nbghost_child, bool) or not isinstance(nbghost_child, (int, type(None))):
             raise TypeError(
                 "number of ghost cells along the western/southern boundaries (`nbghost_child`) must be an integer or None."
+            )
+        if nbghost_child is not None and nbghost_child < 0:
+            raise ValueError(
+                "number of ghost cells along the western/southern boundaries (`nbghost_child`) must be a non-negative integer or None."
             )
 
         # -- Open Virtual Datasets -- #
@@ -841,7 +853,8 @@ class NEMODataTree(xr.DataTree):
         nemo["/"].attrs.update({"nftype": datatree["/"].attrs.get("nftype", None),
                                 "iperio": datatree["/"].attrs.get("iperio", False)
                                 })
-        nemo.name = datatree["/"].attrs.get("name", None)
+        # Retain name of this NEMODataTree:
+        nemo.name = self.name
 
         # -- Validate NEMO grid node Datasets -- #
         for key in [grid for grid in nemo.groups if grid.startswith("grid")]:
@@ -904,7 +917,8 @@ class NEMODataTree(xr.DataTree):
         nemo["/"].attrs.update({"nftype": datatree["/"].attrs.get("nftype", None),
                                 "iperio": datatree["/"].attrs.get("iperio", False)
                                 })
-        nemo.name = datatree["/"].attrs.get("name", None)
+        # Retain name of this NEMODataTree (DataTree names are not stored in attrs):
+        nemo.name = self.name
 
         # -- Validate NEMO grid node Datasets -- #
         for key in [grid for grid in nemo.groups if grid.startswith("grid")]:

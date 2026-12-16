@@ -96,12 +96,18 @@ class TestNEMODataTreePaths():
         with pytest.raises(TypeError, match=re.escape("`keep_dom_vars` must be a list of strings or None.")):
             NEMODataTree.from_paths(paths={}, keep_dom_vars=keep_dom_vars)
 
-    @pytest.mark.parametrize("nbghost_child", ["1", 1.5, [4]])
+    @pytest.mark.parametrize("nbghost_child", ["1", 1.5, [4], True])
     def test_nbghost_child_errors(self, nbghost_child):
         # -- Verify TypeError -- #
         expected_str = "number of ghost cells along the western/southern boundaries (`nbghost_child`) must be an integer or None."
         with pytest.raises(TypeError, match=re.escape(expected_str)):
             NEMODataTree.from_paths(paths={}, nbghost_child=nbghost_child)
+
+    def test_nbghost_child_negative(self):
+        # -- Verify ValueError -- #
+        expected_str = "number of ghost cells along the western/southern boundaries (`nbghost_child`) must be a non-negative integer or None."
+        with pytest.raises(ValueError, match=re.escape(expected_str)):
+            NEMODataTree.from_paths(paths={}, nbghost_child=-1)
 
     @pytest.mark.parametrize("paths", [{'child': {}}, {'parent': []}])
     def test_paths_value_errors(self, paths):
@@ -224,12 +230,18 @@ class TestNEMODataTreeDatasets():
         with pytest.raises(TypeError, match=re.escape("`keep_dom_vars` must be a list of strings or None.")):
             NEMODataTree.from_datasets(datasets={}, keep_dom_vars=keep_dom_vars)
 
-    @pytest.mark.parametrize("nbghost_child", ["1", 1.5, [4]])
+    @pytest.mark.parametrize("nbghost_child", ["1", 1.5, [4], True])
     def test_nbghost_child_errors(self, nbghost_child):
         # -- Verify TypeError -- #
         expected_str = "number of ghost cells along the western/southern boundaries (`nbghost_child`) must be an integer or None."
         with pytest.raises(TypeError, match=re.escape(expected_str)):
             NEMODataTree.from_datasets(datasets={}, nbghost_child=nbghost_child)
+
+    def test_nbghost_child_negative(self):
+        # -- Verify ValueError -- #
+        expected_str = "number of ghost cells along the western/southern boundaries (`nbghost_child`) must be a non-negative integer or None."
+        with pytest.raises(ValueError, match=re.escape(expected_str)):
+            NEMODataTree.from_datasets(datasets={}, nbghost_child=-1)
 
     @pytest.mark.parametrize("datasets", [{'child': {}}, {'parent': []}])
     def test_datasets_value_errors(self, datasets):
@@ -285,6 +297,19 @@ class TestNEMODataTreeDatasets():
         assert set(datasets["parent"]["gridT"].data_vars) == {"tos"}
         result_2 = NEMODataTree.from_datasets(datasets=datasets, read_mask=True)
         assert result_1["gridT"].dataset.identical(result_2["gridT"].dataset)
+
+    def test_from_datasets_single_level(self, example_regional_nemodatatree):
+        # -- Create single-level domain_cfg dataset including a singleton time dimension -- #
+        ds_domain = example_regional_nemodatatree.to_domain_cfg(dom=".").isel(nav_lev=[0]).expand_dims(t=1)
+
+        # -- Verify singleton nav_lev is retained & singleton t is removed -- #
+        result = NEMODataTree.from_datasets(datasets={"parent": {"domain": ds_domain}}, read_mask=True)
+        for grid in ["gridT", "gridU", "gridV", "gridW", "gridF"]:
+            assert result[grid].sizes["k"] == 1
+            assert "t" not in result[grid].dims
+        assert result["gridT"]["tmaskutil"].dims == ("j", "i")
+        np.testing.assert_array_equal(result["gridT"]["tmaskutil"].values,
+                                      example_regional_nemodatatree["gridT"]["tmaskutil"].values)
 
     @pytest.mark.parametrize("read_mask", [True, False])
     @pytest.mark.parametrize("xy_start", [None, 0, 1])

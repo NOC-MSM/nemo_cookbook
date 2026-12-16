@@ -516,7 +516,7 @@ def _add_land_sea_masks(
             ds_grid[f"{grid_type}maskutil"] = read_dom_maskutil(ds_domain=ds_domain, cd_nat=grid_type.upper(), mask_opensea=mask_opensea)
         else:
             # Define 2-D (unique point) mask from 3-D mask:
-            ds_grid[f"{grid_type}maskutil"] = ds_grid[f"{grid_type}mask"].isel(nav_lev=0).squeeze(drop=True)
+            ds_grid[f"{grid_type}maskutil"] = ds_grid[f"{grid_type}mask"].isel(nav_lev=0, drop=True)
     else:
         if read_mask:
             warnings.warn(
@@ -536,7 +536,7 @@ def _add_land_sea_masks(
             mask_opensea=mask_opensea,
         )
         # Define 2-D (unique point) mask from 3-D mask:
-        ds_grid[f"{grid_type}maskutil"] = ds_grid[f"{grid_type}mask"].isel(nav_lev=0).squeeze(drop=True)
+        ds_grid[f"{grid_type}maskutil"] = ds_grid[f"{grid_type}mask"].isel(nav_lev=0, drop=True)
 
     return ds_grid
 
@@ -612,8 +612,13 @@ def _add_domain_vars(
     """
     # -- Open Domain Dataset -- #
     if "domain" in d_grids:
-        # Remove singleton dimensions from domain dataset:
-        domain = d_grids["domain"].squeeze(drop=True)
+        # Remove singleton dimensions (e.g., time_counter) from domain dataset,
+        # retaining core dimensions:
+        domain = d_grids["domain"]
+        domain = domain.squeeze(
+            dim=[dim for dim in domain.dims if dim not in ("nav_lev", "y", "x") and domain.sizes[dim] == 1],
+            drop=True,
+        )
         # Drop legacy domain coordinates to prevent broadcasting conflicts:
         for coord in ("time_counter", "nav_lon", "nav_lat", "nav_lev", "y", "x"):
             if coord in domain:
