@@ -241,9 +241,37 @@ def _check_grid_datasets(d: dict[str, xr.Dataset]) -> dict[str, xr.Dataset]:
 
     # Combining sea ice and scalar variables both stored on T-grid:
     if ("gridT" in d.keys()) and ("icemod" in d.keys()):
-        d["gridT"] = xr.merge([d["gridT"], d["icemod"]], compat="override", join="override")
+        d["gridT"] = _merge_icemod(ds_gridT=d["gridT"], ds_icemod=d["icemod"])
 
     return d
+
+
+def _merge_icemod(ds_gridT: xr.Dataset, ds_icemod: xr.Dataset) -> xr.Dataset:
+    """
+    Merge sea ice variables into the NEMO model T-grid dataset.
+
+    Both datasets must share identical index coordinates (e.g., `time_counter`),
+    such that sea ice variables are never silently relabelled.
+
+    Parameters
+    ----------
+    ds_gridT : xr.Dataset
+        NEMO model T-grid dataset.
+    ds_icemod : xr.Dataset
+        NEMO model icemod dataset defined on T-points.
+
+    Returns
+    -------
+    xr.Dataset
+        T-grid dataset including sea ice variables.
+    """
+    try:
+        return xr.merge([ds_gridT, ds_icemod], compat="override", join="exact")
+    except ValueError as e:
+        raise ValueError(
+            "icemod and gridT datasets must share identical index coordinates "
+            "(e.g., time_counter) to be combined on the NEMO model T-grid."
+        ) from e
 
 
 def _open_grid_datasets(
@@ -312,13 +340,7 @@ def _open_grid_datasets(
 
     if "icemod" in d_data.keys():
         # Combining sea ice and scalar variables both defined on T-points:
-        d_data.update(
-            {
-                "gridT": xr.merge(
-                    [d_data["gridT"], d_data["icemod"]], compat="override", join="override"
-                )
-            }
-        )
+        d_data["gridT"] = _merge_icemod(ds_gridT=d_data["gridT"], ds_icemod=d_data["icemod"])
         del d_data["icemod"]
 
     return d_data

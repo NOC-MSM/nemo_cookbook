@@ -199,7 +199,26 @@ class TestCheckGridDatasets():
         assert set(result.keys()) == set(grid_keys)
         for key in grid_keys:
             assert isinstance(result[key], xr.Dataset)
-    
+
+class TestMergeIcemod():
+    def test_merge_icemod(self):
+        # -- Create example T-grid & icemod datasets with identical time_counter -- #
+        ds_gridT = xr.Dataset({"tos": ("time_counter", [1.0, 2.0])}, coords={"time_counter": [0, 1]})
+        ds_icemod = xr.Dataset({"siconc": ("time_counter", [0.1, 0.2])}, coords={"time_counter": [0, 1]})
+        # -- Verify sea ice variables are merged into T-grid dataset -- #
+        result = processing._merge_icemod(ds_gridT=ds_gridT, ds_icemod=ds_icemod)
+        assert set(result.data_vars) == {"tos", "siconc"}
+        np.testing.assert_array_equal(result["time_counter"].values, [0, 1])
+        np.testing.assert_allclose(result["siconc"].values, [0.1, 0.2])
+
+    def test_merge_icemod_time_mismatch(self):
+        # -- Create example T-grid & icemod datasets with mismatched time_counter -- #
+        ds_gridT = xr.Dataset({"tos": ("time_counter", [1.0, 2.0])}, coords={"time_counter": [0, 1]})
+        ds_icemod = xr.Dataset({"siconc": ("time_counter", [0.1, 0.2])}, coords={"time_counter": [1, 2]})
+        # -- Verify ValueError rather than silently relabelling sea ice variables -- #
+        with pytest.raises(ValueError, match=re.escape("icemod and gridT datasets must share identical index coordinates")):
+            processing._merge_icemod(ds_gridT=ds_gridT, ds_icemod=ds_icemod)
+
 
 class TestOpenGridDatasets():
     def test_missing_domain_key(self):
