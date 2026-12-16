@@ -481,7 +481,7 @@ class NEMODataTree(xr.DataTree):
         iperio: bool, optional
             Zonal periodicity of the parent domain. Default is None, meaning iperio
             will be inferred from the root group global attributes, otherwise False.
-        
+
         nftype: str, optional
             Type of north fold lateral boundary condition to apply. Default is None,
             meaning nftype will be inferred from the root group global attributes,
@@ -529,9 +529,15 @@ class NEMODataTree(xr.DataTree):
         nemo = super().from_dict(datatree.to_dict())
 
         # -- Update NEMODataTree properties -- #
-        nemo["/"].attrs.update({"nftype": nftype or datatree["/"].attrs.get("nftype", None),
-                                "iperio": iperio or datatree["/"].attrs.get("iperio", False)
-                                })
+        if nftype is None:
+            nftype = datatree["/"].attrs.get("nftype", None)
+        if iperio is None:
+            iperio = datatree["/"].attrs.get("iperio", False)
+
+        # Update root & parent domain grid nodes (read by NEMODataArray):
+        nemo["/"].attrs.update({"nftype": nftype, "iperio": iperio})
+        for path in nemo._get_grid_paths(dom=".").values():
+            nemo[path].attrs.update({"nftype": nftype, "iperio": iperio})
         nemo.name = name or datatree["/"].attrs.get("name", None)
 
         # -- Validate NEMO grid node Datasets -- #
@@ -564,7 +570,7 @@ class NEMODataTree(xr.DataTree):
         iperio: bool, optional
             Zonal periodicity of the parent domain. Default is None, meaning iperio
             will be inferred from the root group global attributes, otherwise False.
-        
+
         nftype: str, optional
             Type of north fold lateral boundary condition to apply. Default is None,
             meaning nftype will be inferred from the root group global attributes,
@@ -608,9 +614,15 @@ class NEMODataTree(xr.DataTree):
         nemo = super().from_dict(datatree.to_dict())
 
         # -- Update NEMODataTree properties -- #
-        nemo["/"].attrs.update({"nftype": nftype or datatree["/"].attrs.get("nftype", None),
-                                "iperio": iperio or datatree["/"].attrs.get("iperio", False)
-                                })
+        if nftype is None:
+            nftype = datatree["/"].attrs.get("nftype", None)
+        if iperio is None:
+            iperio = datatree["/"].attrs.get("iperio", False)
+
+        # Update root & parent domain grid nodes (read by NEMODataArray):
+        nemo["/"].attrs.update({"nftype": nftype, "iperio": iperio})
+        for path in nemo._get_grid_paths(dom=".").values():
+            nemo[path].attrs.update({"nftype": nftype, "iperio": iperio})
         nemo.name = name or datatree["/"].attrs.get("name", None)
 
         # -- Validate NEMO grid node Datasets -- #

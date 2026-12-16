@@ -308,6 +308,24 @@ class TestNEMODataTreeFromIcechunk():
         assert result.attrs["iperio"]
         assert result.attrs["nftype"] == "T"
 
+    @pytest.mark.parametrize("iperio, expected", [(False, False), (None, True)])
+    def test_from_icechunk_iperio_override(self, mocker, example_global_nemodatatree, iperio, expected):
+        # -- Create mock Icechunk repository and session -- #
+        mock_repo = mocker.MagicMock(spec=icechunk.repository.Repository)
+        mock_session = mocker.MagicMock()
+        mock_session.store = "fake_store"
+        mock_repo.readonly_session.return_value = mock_session
+
+        # -- Mock xarray.open_datatree to return example NEMODataTree (stored iperio=True) -- #
+        mocker.patch("xarray.open_datatree", return_value=example_global_nemodatatree)
+
+        # -- Verify user iperio (or inferred iperio if None) is applied to root & grid nodes -- #
+        result = NEMODataTree.from_icechunk(repo=mock_repo, iperio=iperio)
+        assert result.attrs["iperio"] is expected
+        for grid in ["gridT", "gridU", "gridV", "gridW", "gridF"]:
+            assert result[grid].attrs["iperio"] is expected
+        assert result["gridT/thetao_con"].iperio is expected
+
 class TestNEMODataTreeFromZarr():
     @pytest.mark.parametrize("store", [["store"], ("store",), 123, None])
     def test_store_errors(self, store):
@@ -346,6 +364,28 @@ class TestNEMODataTreeFromZarr():
         assert result.name == "MyModel"
         assert result.attrs["iperio"]
         assert result.attrs["nftype"] == "T"
+
+    @pytest.mark.parametrize("iperio, expected", [(False, False), (None, True)])
+    def test_from_zarr_iperio_override(self, mocker, example_global_nemodatatree, iperio, expected):
+        # -- Mock xarray.open_datatree to return example NEMODataTree (stored iperio=True) -- #
+        mocker.patch("xarray.open_datatree", return_value=example_global_nemodatatree)
+
+        # -- Verify user iperio (or inferred iperio if None) is applied to root & grid nodes -- #
+        result = NEMODataTree.from_zarr(store="path/to/store", iperio=iperio)
+        assert result.attrs["iperio"] is expected
+        for grid in ["gridT", "gridU", "gridV", "gridW", "gridF"]:
+            assert result[grid].attrs["iperio"] is expected
+        assert result["gridT/thetao_con"].iperio is expected
+
+    def test_from_zarr_nftype_override(self, mocker, example_regional_nemodatatree):
+        # -- Mock xarray.open_datatree to return example NEMODataTree (stored nftype=None) -- #
+        mocker.patch("xarray.open_datatree", return_value=example_regional_nemodatatree)
+
+        # -- Verify user nftype is applied to root & grid nodes -- #
+        result = NEMODataTree.from_zarr(store="path/to/store", nftype="F")
+        assert result.attrs["nftype"] == "F"
+        for grid in ["gridT", "gridU", "gridV", "gridW", "gridF"]:
+            assert result[grid].attrs["nftype"] == "F"
 
 class TestNEMODataTreeUtils():
     @pytest.mark.parametrize("dom", [".", "1"])
