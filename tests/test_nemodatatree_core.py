@@ -311,6 +311,21 @@ class TestClipDomain():
             assert nemo_clipped[grid].attrs["iperio"] is expected_iperio
             assert nemo_clipped[grid].attrs["nftype"] == expected_nftype
 
+    def test_clip_domain_node_order(self, example_global_nemodatatree):
+        # -- Create NEMODataTree with T-grid as the final grid node (e.g., alphabetical order from Zarr) -- #
+        nemo = example_global_nemodatatree
+        d_tree = nemo.to_dict()
+        order = ["/", "/gridF", "/gridU", "/gridV", "/gridW", "/gridT"]
+        nemo_reordered = NEMODataTree.from_dict({path: d_tree[path] for path in order})
+        assert list(nemo_reordered._get_grid_paths(dom=".").values())[0] == "gridF"
+
+        # -- Verify clipped domain is independent of grid node order -- #
+        bbox = (-45, 60, -25, 30)
+        nemo_clipped = nemo.clip_domain(dom=".", bbox=bbox)
+        nemo_reordered_clipped = nemo_reordered.clip_domain(dom=".", bbox=bbox)
+        for grid in ["gridT", "gridU", "gridV", "gridW", "gridF"]:
+            assert nemo_reordered_clipped[grid].dataset.identical(nemo_clipped[grid].dataset)
+
     @pytest.mark.parametrize("dom_type", ["global", "regional"])
     def test_clip_domain(self, dom_type, example_global_nemodatatree, example_regional_nemodatatree):
         # -- Select NEMODataTree based on domain type -- #
@@ -672,6 +687,21 @@ class TestExtractMeridionalSection():
         assert "thetao_con" in ds_bdy.data_vars
         assert ds_bdy['thetao_con'].dims == ("time_counter", "k", "bdy")
 
+    def test_extract_meridional_section_clipped(self, example_regional_nemodatatree):
+        # -- Clip NEMO model domain such that (i, j) labels no longer start at 1 -- #
+        nemo = example_regional_nemodatatree
+        nemo_clipped = nemo.clip_domain(dom=".", bbox=(35, 62, -55, -25))
+        assert nemo_clipped["gridT"]["i"][0] > 1 and nemo_clipped["gridT"]["j"][0] > 1
+
+        # -- Verify meridional section is unchanged by clipping -- #
+        kwargs = dict(lon=40, lat_min=-50, lat_max=-30, v_vars=["vo"], scalar_vars=["thetao_con"], dom=".")
+        ds_bdy = nemo.extract_meridional_section(**kwargs)
+        ds_bdy_clipped = nemo_clipped.extract_meridional_section(**kwargs)
+        np.testing.assert_array_equal(ds_bdy_clipped["i_bdy"].values, ds_bdy["i_bdy"].values)
+        np.testing.assert_array_equal(ds_bdy_clipped["j_bdy"].values, ds_bdy["j_bdy"].values)
+        for var in ["uo", "vo", "thetao_con"]:
+            np.testing.assert_allclose(ds_bdy_clipped[var].values, ds_bdy[var].values, equal_nan=True)
+
     def test_extract_meridional_section_nested(self, example_nested_nemodatatree):
         nemo = example_nested_nemodatatree
         ds_merid = nemo.extract_meridional_section(
@@ -783,6 +813,21 @@ class TestExtractZonalSection():
         assert ds_bdy['vo'].dims == ("time_counter", "k", "bdy")
         assert "thetao_con" in ds_bdy.data_vars
         assert ds_bdy['thetao_con'].dims == ("time_counter", "k", "bdy")
+
+    def test_extract_zonal_section_clipped(self, example_regional_nemodatatree):
+        # -- Clip NEMO model domain such that (i, j) labels no longer start at 1 -- #
+        nemo = example_regional_nemodatatree
+        nemo_clipped = nemo.clip_domain(dom=".", bbox=(28, 62, -55, -20))
+        assert nemo_clipped["gridT"]["i"][0] > 1 and nemo_clipped["gridT"]["j"][0] > 1
+
+        # -- Verify zonal section is unchanged by clipping -- #
+        kwargs = dict(lat=-30, lon_min=30, lon_max=50, u_vars=["uo"], scalar_vars=["thetao_con"], dom=".")
+        ds_bdy = nemo.extract_zonal_section(**kwargs)
+        ds_bdy_clipped = nemo_clipped.extract_zonal_section(**kwargs)
+        np.testing.assert_array_equal(ds_bdy_clipped["i_bdy"].values, ds_bdy["i_bdy"].values)
+        np.testing.assert_array_equal(ds_bdy_clipped["j_bdy"].values, ds_bdy["j_bdy"].values)
+        for var in ["uo", "vo", "thetao_con"]:
+            np.testing.assert_allclose(ds_bdy_clipped[var].values, ds_bdy[var].values, equal_nan=True)
 
     def test_extract_zonal_section_nested(self, example_nested_nemodatatree):
         nemo = example_nested_nemodatatree

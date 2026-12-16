@@ -437,6 +437,14 @@ class TestNEMODataTreeFromZarr():
             assert result[grid].attrs["nftype"] == "F"
 
 class TestNEMODataTreeUtils():
+    @pytest.mark.parametrize("key", ["gridT/thetao_con", "/gridT/thetao_con"])
+    def test_getitem_variable_path(self, key, example_regional_nemodatatree):
+        # -- Verify NEMODataArray is returned with & without leading '/' -- #
+        result = example_regional_nemodatatree[key]
+        assert isinstance(result, NEMODataArray)
+        assert result.grid == "gridT"
+        xr.testing.assert_identical(result.data, example_regional_nemodatatree["gridT"]["thetao_con"])
+
     @pytest.mark.parametrize("dom", [".", "1"])
     def test_get_dom_properties(self, dom):
         # -- Create NEMODataTree instance -- #

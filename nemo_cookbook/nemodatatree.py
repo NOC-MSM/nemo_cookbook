@@ -980,8 +980,8 @@ class NEMODataTree(xr.DataTree):
 
         # -- Return NEMODataArray -- #
         if isinstance(item, xr.DataArray) and is_gridpath:
-            var_name = key.split("/")[-1]
-            grid = key.replace(f"/{var_name}", "")
+            # Define grid path relative to root (e.g., '/gridT/tos' -> 'gridT'):
+            grid = key.lstrip("/").rsplit("/", 1)[0]
             item = NEMODataArray(da=item,
                                  tree=self,
                                  grid=grid
@@ -1598,35 +1598,32 @@ class NEMODataTree(xr.DataTree):
         # -- Clip grids to given bounding box -- #
         if not grid_paths:
             raise ValueError(f"NEMO model domain '{dom}' not found in the DataTree.")
-        else:
-            for grid in grid_paths.values():
-                # Identify grid type:
-                grid_suffix = self._get_properties(grid=grid)
+        if "gridT" not in grid_paths:
+            raise ValueError(f"NEMO model domain '{dom}' must include a T-grid to clip to a bounding box.")
 
-                if grid_suffix == "t":
-                    # Clip shallow copy of NEMODataTree T-grid using lon/lat bbox:
-                    self_copy = self.copy().clip_grid(grid=grid, bbox=bbox)
-                    # Store (i, j) coords & lateral boundary conditions of bbox on T-grid:
-                    i_bbox = self_copy[grid][i_name]
-                    j_bbox = self_copy[grid][j_name]
-                    d_lbc = {key: self_copy[grid].attrs[key] for key in ("iperio", "nftype")}
+        # Clip shallow copy of NEMODataTree T-grid using lon/lat bbox:
+        self_copy = self.copy().clip_grid(grid=grid_paths["gridT"], bbox=bbox)
+        # Store (i, j) coords & lateral boundary conditions of bbox on T-grid:
+        i_bbox = self_copy[grid_paths["gridT"]][i_name]
+        j_bbox = self_copy[grid_paths["gridT"]][j_name]
+        d_lbc = {key: self_copy[grid_paths["gridT"]].attrs[key] for key in ("iperio", "nftype")}
 
-                else:
-                    # Clip adjacent horizontal grid using (i, j) coords of clipped T-grid:
-                    match grid_suffix:
-                        case "u":
-                            grid_clipped = self[grid].dataset.sel({i_name: i_bbox + 0.5, j_name: j_bbox})
-                        case "v":
-                            grid_clipped = self[grid].dataset.sel({i_name: i_bbox, j_name: j_bbox + 0.5})
-                        case "w":
-                            grid_clipped = self[grid].dataset.sel({i_name: i_bbox, j_name: j_bbox})
-                        case "f":
-                            grid_clipped = self[grid].dataset.sel({i_name: i_bbox + 0.5, j_name: j_bbox + 0.5})
+        for grid in [path for key, path in grid_paths.items() if key != "gridT"]:
+            # Clip adjacent horizontal grid using (i, j) coords of clipped T-grid:
+            match self._get_properties(grid=grid):
+                case "u":
+                    grid_clipped = self[grid].dataset.sel({i_name: i_bbox + 0.5, j_name: j_bbox})
+                case "v":
+                    grid_clipped = self[grid].dataset.sel({i_name: i_bbox, j_name: j_bbox + 0.5})
+                case "w":
+                    grid_clipped = self[grid].dataset.sel({i_name: i_bbox, j_name: j_bbox})
+                case "f":
+                    grid_clipped = self[grid].dataset.sel({i_name: i_bbox + 0.5, j_name: j_bbox + 0.5})
 
-                    # Update lateral boundary conditions to match clipped T-grid:
-                    grid_clipped = grid_clipped.assign_attrs(d_lbc)
-                    # Update shallow copy of NEMODataTree:
-                    self_copy[grid].dataset = grid_clipped
+            # Update lateral boundary conditions to match clipped T-grid:
+            grid_clipped = grid_clipped.assign_attrs(d_lbc)
+            # Update shallow copy of NEMODataTree:
+            self_copy[grid].dataset = grid_clipped
 
         return self_copy
 
@@ -2042,9 +2039,10 @@ class NEMODataTree(xr.DataTree):
         j_sec = [j_start, j_end]
 
         # -- Extract meridional section at specified latitude -- #
-        nemo_geo = nemo_geo.isel({i_name: slice(int(i_sec)-1, int(i_sec)+1),
-                                  j_name: slice(j_sec[0]-1, j_sec[1]+1)
-                                  })
+        # Select adjacent T/V-points required for interpolation using labels (e.g., i_sec ± 0.5):
+        nemo_geo = nemo_geo.sel({i_name: slice(i_sec - 0.5, i_sec + 1),
+                                 j_name: slice(j_sec[0], j_sec[1] + 1.5)
+                                 })
         # Transform scalar T-grid variables to U-point grid:
         if scalar_vars is not None:
             for var in scalar_vars:
@@ -2211,9 +2209,10 @@ class NEMODataTree(xr.DataTree):
         i_sec = [i_start, i_end]
 
         # -- Extract zonal section at specified latitude -- #
-        nemo_geo = nemo_geo.isel({i_name: slice(i_sec[0]-1, i_sec[1]+1),
-                                  j_name: slice(int(j_sec)-1, int(j_sec)+1)
-                                  })
+        # Select adjacent T/U-points required for interpolation using labels (e.g., j_sec ± 0.5):
+        nemo_geo = nemo_geo.sel({i_name: slice(i_sec[0], i_sec[1] + 1.5),
+                                 j_name: slice(j_sec - 0.5, j_sec + 1)
+                                 })
         # Transform scalar T-grid variables to V-point grid:
         if scalar_vars is not None:
             for var in scalar_vars:
