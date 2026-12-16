@@ -267,9 +267,11 @@ def example_nested_nemodatatree(example_global_nemodatatree) -> NEMODataTree:
     Fixture to create an example, idealised AGRIF nested NEMODataTree.
 
     The parent domain (dom='.') is `example_global_nemodatatree`. A single child
-    domain (dom='1') covers (imin=4, imax=7, jmin=4, jmax=7) with refinement factors rx = ry = 2, giving a
-    6 x 6 child grid without ghost points. The child domain is not zonally periodic
-    (iperio=False).
+    domain (dom='1') is defined by (imin=4, imax=7, jmin=4, jmax=7) with refinement
+    factors rx = ry = 2, giving a 6 x 6 child grid without ghost points. Since the
+    zonally periodic parent domain includes one ghost cell along its southern
+    boundary, the child domain covers parent T-cells i = 4-6, j = 5-7. The child
+    domain is not zonally periodic (iperio=False).
 
     Returns
     -------
@@ -283,6 +285,10 @@ def example_nested_nemodatatree(example_global_nemodatatree) -> NEMODataTree:
     imin, imax, jmin, jmax = 4, 7, 4, 7
     nest_attrs = {"nftype": None, "iperio": False, "rx": rx, "ry": ry,
                   "imin": imin, "imax": imax, "jmin": jmin, "jmax": jmax}
+
+    # Parent ghost cells included in (i, j) labels along western & southern
+    # boundaries (zonally periodic root domain, see processing._add_parent_indices):
+    gi, gj = 0, 1
 
     # -- Define child grid dimensions -- #
     nt, nk = nemo["gridT"].sizes["time_counter"], nemo["gridT"].sizes["k"]
@@ -304,15 +310,16 @@ def example_nested_nemodatatree(example_global_nemodatatree) -> NEMODataTree:
         j1 = np.arange(1, nj1 + 1) + dj
         k1 = np.arange(1, nk + 1) + dk
 
-        # Fractional parent indices of child grid points:
-        xp = imin - 0.5 + (i1 - 0.5) / rx
-        yp = jmin - 0.5 + (j1 - 0.5) / ry
+        # Fractional parent indices of child grid points
+        # (child covers parent cells imin + gi, ..., imax - 1 + gi, etc.):
+        xp = imin + gi - 0.5 + (i1 - 0.5) / rx
+        yp = jmin + gj - 0.5 + (j1 - 0.5) / ry
         glam = np.tile(-180 + 2 * (xp - 1) * dlam, (nj1, 1))
         gphi = np.tile(-90 + 2 * (yp - 1) * dphi, (ni1, 1)).T
 
         # Parent indices of child grid points (see processing._add_parent_indices):
-        i_i1 = np.repeat(np.arange(imin, imax) + di, rx)
-        j_j1 = np.repeat(np.arange(jmin, jmax) + dj, ry)
+        i_i1 = np.repeat(np.arange(imin, imax) + gi + di, rx)
+        j_j1 = np.repeat(np.arange(jmin, jmax) + gj + dj, ry)
 
         ds = xr.Dataset(
             data_vars={
@@ -349,7 +356,7 @@ def example_nested_nemodatatree(example_global_nemodatatree) -> NEMODataTree:
 
     # Sea surface temperature: parent gradient (10 degC + 1 degC per parent
     # i-index) evaluated at child T-points:
-    xp_t = imin - 0.5 + (nemo["gridT/1_gridT"]["i1"].values - 0.5) / rx
+    xp_t = imin + gi - 0.5 + (nemo["gridT/1_gridT"]["i1"].values - 0.5) / rx
     tos_con = xr.DataArray(data=np.ones((nt, nj1, 1)) * (10 + (xp_t - 1)),
                            dims=("time_counter", "j1", "i1"))
     nemo["gridT/1_gridT"]["tos_con"] = tos_con.where(nemo["gridT/1_gridT"]["tmaskutil"])

@@ -153,8 +153,7 @@ class NEMODataTree(xr.DataTree):
             If True, add reference vertical scale factors and compute reference water column heights from domain files. Default is False.
 
         nbghost_child : int | None = 4
-            Number of ghost cells to remove from the lateral boundaries (west, east, south, north) of the (grand)child domains. Default is 4.
-            If None, no ghost cells are removed and the full (grand)child domain is used.
+            Number of ghost cells to remove from the lateral boundaries (west, east, south, north) of the (grand)child domains. Must equal the number of ghost cells present in the (grand)child output files. Default is 4. If None, no ghost cells are removed and the full (grand)child domain is used.
 
         keep_dom_vars: list[str] | None = None
             List of domain_cfg variables defined on T-points to include in NEMODataTree. Default is None, meaning no additional domain_cfg variables are retained.
@@ -351,8 +350,7 @@ class NEMODataTree(xr.DataTree):
             If True, all closed seas are masked using mask_opensea variables from domain files. Default is False.
 
         nbghost_child : int | None = 4
-            Number of ghost cells to remove from the lateral boundaries (west, east, south, north) of the (grand)child domains. Default is 4.
-            If None, no ghost cells are removed and the full (grand)child domain is used.
+            Number of ghost cells to remove from the lateral boundaries (west, east, south, north) of the (grand)child domains. Must equal the number of ghost cells present in the (grand)child output datasets. Default is 4. If None, no ghost cells are removed and the full (grand)child domain is used.
 
         keep_dom_vars: list[str] | None = None
             List of domain_cfg variables defined on T-points to include in NEMODataTree. Default is None, meaning no additional domain_cfg variables are retained.
@@ -726,8 +724,7 @@ class NEMODataTree(xr.DataTree):
             Vertical reference variables. Options are '1d' to use 1-dimensional vertical reference coordinates or '3d' to use 3-dimensional vertical reference coordinates (deptht, depthu, depthv, depthw, depthf). Default is '1d'.
 
         nbghost_child : int | None = 4
-            Number of ghost cells to remove from the lateral boundaries (west, east, south, north) of the (grand)child domains. Default is 4.
-            If None, no ghost cells are removed and the full (grand)child domain is used.
+            Number of ghost cells to remove from the lateral boundaries (west, east, south, north) of the (grand)child domains. Must equal the number of ghost cells present in the (grand)child output files. Default is 4. If None, no ghost cells are removed and the full (grand)child domain is used.
 
         Returns
         -------
