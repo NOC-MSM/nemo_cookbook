@@ -598,6 +598,12 @@ def _add_domain_vars(
 
     # -- Add Domain Variables -- #
     for grid_type in ["t", "u", "v", "w", "f"]:
+        # Drop legacy grid coordinates to prevent misalignment with domain variables:
+        ds_grid = d_grids[f"grid{grid_type.upper()}"]
+        d_grids[f"grid{grid_type.upper()}"] = ds_grid.drop_vars(
+            [coord for coord in ("nav_lev", "y", "x") if coord in ds_grid.coords]
+        )
+
         # Add land-sea masks:
         d_grids[f"grid{grid_type.upper()}"] = _add_land_sea_masks(grid_type=grid_type,
                                                                   ds_grid=d_grids[f"grid{grid_type.upper()}"],

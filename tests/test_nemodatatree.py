@@ -261,6 +261,30 @@ class TestNEMODataTreeDatasets():
         with pytest.raises(KeyError, match=re.escape(expected_str)):
             NEMODataTree.from_datasets(datasets=datasets, maskcs=True)
 
+    @pytest.mark.parametrize("read_mask", [True, False])
+    @pytest.mark.parametrize("xy_start", [None, 0, 1])
+    def test_grid_xy_coords(self, read_mask, xy_start, example_regional_nemodatatree):
+        # -- Create domain_cfg dataset with top & bottom levels from example NEMODataTree -- #
+        nemo = example_regional_nemodatatree
+        ds_domain = nemo.to_domain_cfg(dom=".", vco_ref=False)
+        ds_domain["bottom_level"] = ds_domain["tmask"].sum(dim="nav_lev").astype(np.int32)
+        ds_domain["top_level"] = (ds_domain["bottom_level"] > 0).astype(np.int32)
+
+        # -- Create T-grid dataset with (optional) x, y coordinate variables -- #
+        ny, nx = ds_domain.sizes["y"], ds_domain.sizes["x"]
+        ds_gridT = xr.Dataset(
+            data_vars={"tos": (("time_counter", "y", "x"), np.ones((2, ny, nx)))},
+            coords={"time_counter": np.arange(2)},
+        )
+        if xy_start is not None:
+            ds_gridT = ds_gridT.assign_coords(x=np.arange(nx) + xy_start, y=np.arange(ny) + xy_start)
+
+        # -- Verify land-sea masks are independent of x, y coordinate variables -- #
+        result = NEMODataTree.from_datasets(datasets={"parent": {"domain": ds_domain, "gridT": ds_gridT}},
+                                            read_mask=read_mask)
+        assert result["gridT"]["tmask"].dtype == bool
+        np.testing.assert_array_equal(result["gridT"]["tmask"].values, nemo["gridT"]["tmask"].values)
+
 class TestNEMODataTreeFromIcechunk():
     def test_repo_errors(self):
         # -- Verify TypeError -- #
