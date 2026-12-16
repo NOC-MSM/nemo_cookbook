@@ -1000,6 +1000,34 @@ class TestBinnedStatistic():
         ).transpose("time_counter", "kidx_bins")
         np.testing.assert_array_equal(result.values[0, :-1], self._n_ocean(nemo, mask=mask))
 
+    def test_binned_statistic_nemodataarray_mask(self, example_global_nemodatatree):
+        nemo = self._add_kidx(example_global_nemodatatree)
+        mask = (nemo["gridT"].dataset["i"] > 5).broadcast_like(nemo["gridT"].dataset["tmaskutil"])
+        nemo["gridT"]["mask_east"] = mask
+        kwargs = dict(
+            grid="gridT", vars=["kidx"], values="thetao_con", bins=[self.bins], statistic="count", keep_dims=["time_counter"]
+        )
+        result_nda = nemo.binned_statistic(mask=nemo["gridT/mask_east"], **kwargs)
+        result_xr = nemo.binned_statistic(mask=mask, **kwargs)
+
+        # Integer counts, so NEMODataArray & xr.DataArray masks must agree exactly:
+        xr.testing.assert_identical(result_nda, result_xr)
+        np.testing.assert_array_equal(
+            result_nda.transpose("time_counter", "kidx_bins").values[0, :-1], self._n_ocean(nemo, mask=mask)
+        )
+
+    def test_binned_statistic_nemodataarray_mask_grid_error(self, example_global_nemodatatree):
+        nemo = self._add_kidx(example_global_nemodatatree)
+        with pytest.raises(ValueError, match=re.escape("mask must be defined on grid 'gridT', not 'gridU'")):
+            nemo.binned_statistic(
+                grid="gridT",
+                vars=["kidx"],
+                values="thetao_con",
+                bins=[self.bins],
+                statistic="count",
+                mask=nemo["gridU/umaskutil"],
+            )
+
     def test_binned_statistic_flox_options(self, example_global_nemodatatree):
         nemo = self._add_kidx(example_global_nemodatatree)
         kwargs = dict(grid="gridT", vars=["kidx"], values="thetao_con", bins=[self.bins], keep_dims=["time_counter"])
@@ -1026,7 +1054,7 @@ class TestBinnedStatistic():
             ({"vars": ["foo"]}, KeyError, "not found in grid"),
             ({"values": "foo"}, KeyError, "values 'foo' not found"),
             ({"keep_dims": ["foo"]}, KeyError, "not found in values"),
-            ({"mask": np.ones((10, 10), dtype=bool)}, TypeError, "mask must be an xarray.DataArray"),
+            ({"mask": np.ones((10, 10), dtype=bool)}, TypeError, "mask must be a NEMODataArray or xr.DataArray"),
             ({"statistic": "argmax"}, ValueError, "depends on the order"),
             ({"statistic": "foo"}, ValueError, "is not supported"),
             ({"bins": [np.array([2.0, 1.0])]}, ValueError, "strictly increasing"),

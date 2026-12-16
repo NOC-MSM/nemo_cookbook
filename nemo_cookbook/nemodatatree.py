@@ -2282,7 +2282,7 @@ class NEMODataTree(xr.DataTree):
         bins: list[list | np.ndarray],
         statistic: str,
         keep_dims: list[str] | None = None,
-        mask: xr.DataArray | None = None,
+        mask: NEMODataArray | xr.DataArray | None = None,
         method: str | None = "map-reduce",
         engine: str | None = "numbagg",
         reindex: bool | None = False,
@@ -2320,9 +2320,10 @@ class NEMODataTree(xr.DataTree):
         keep_dims : list[str] | None, optional
             Names of dimensions in values to keep as labels in binned statistic.
             Default is None.
-        mask : xr.DataArray | None, optional
+        mask : NEMODataArray | xr.DataArray | None, optional
             Boolean mask identifying NEMO model grid points to be included (True)
-            or neglected (False) from calculation. Default is None.
+            or neglected (False) from calculation. A NEMODataArray mask must be
+            defined on `grid`. Default is None.
         method : str | None, optional
             Strategy for reduction of dask arrays ('map-reduce', 'blockwise',
             'cohorts' or None to use flox heuristics). Default is 'map-reduce'.
@@ -2401,8 +2402,14 @@ class NEMODataTree(xr.DataTree):
                     f"one or more dimensions {keep_dims} not found in values '{values}'."
                 )
         if mask is not None:
-            if not isinstance(mask, xr.DataArray):
-                raise TypeError("mask must be an xarray.DataArray.")
+            if not isinstance(mask, (NEMODataArray, xr.DataArray)):
+                raise TypeError("mask must be a NEMODataArray or xr.DataArray.")
+            if isinstance(mask, NEMODataArray):
+                if mask._grid != grid:
+                    raise ValueError(
+                        f"mask must be defined on grid '{grid}', not '{mask._grid}'."
+                    )
+                mask = mask.data
             if mask.dtype != bool:
                 raise TypeError("mask dtype must be boolean.")
             if any(dim not in self[grid].dims for dim in mask.dims):
