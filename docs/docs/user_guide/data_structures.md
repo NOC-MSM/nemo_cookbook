@@ -304,6 +304,8 @@ The latter information should be copied directly from the `AGRIF_FixedGrids.in` 
 
 ***
 
+Note, the example above is an annotated version of the `AGRIF_FixedGrids.in` file used in the `AGRIF_DEMO` reference configuration, which also includes a second (unrefined) child domain of the global parent domain.
+
 **Note, we must specify the start and end grid indices using Fortran (1-based) indexes rather than Python (0-based) indexes.**
 
 ``` py
@@ -338,7 +340,17 @@ nemo = NEMODataTree.from_datasets(datasets=datasets,
                                   )
 ```
 
-All nested `child` and `grandchild` domains are clipped to remove ghost grid points along the boundaries according to the value of the `nbghost_child` keyword argument during NEMODataTree creation. By default, `nbghost_child=4` following the NEMO User Guide, meaning four grid points will be removed from each of the northern, southern, eastern and western boundaries of each `child` or `grandchild` domain. Alternatively, the entire child domain, including ghost points, can be retained by passing `nbghost_child=None`.
+All nested `child` and `grandchild` domains are clipped to remove ghost grid points along the boundaries according to the value of the `nbghost_child` keyword argument during NEMODataTree creation. By default, `nbghost_child=4` following the NEMO User Guide, meaning four grid points will be removed from each of the northern, southern, eastern and western boundaries of each `child` or `grandchild` domain. The value of `nbghost_child` must match the number of ghost points included in the (grand)child domain output files, otherwise a `ValueError` is raised.
+
+Alternatively, the entire child domain, including ghost points, can be retained by passing `nbghost_child=None`. In this case, the interior grid points of each (grand)child domain retain the grid indices 1, ..., N, and ghost points have grid indices <= 0 or > N, consistent with NEMO.
+
+**Relating Grid Points between Domains**
+
+Each (grand)child grid node includes two additional coordinates, `i{pdom}_i{dom}` and `j{pdom}_j{dom}`, storing the grid indices of the parent grid cell associated with each (grand)child grid point, where `pdom` is the domain number of the parent domain (omitted for the global parent domain). For example, `i_i1` and `j_j1` map the child domain `1` onto the global parent domain, and `i1_i2` and `j1_j2` map the grandchild domain `2` onto the child domain `1`. On the staggered **U**, **V** and **F** grids, these coordinates take half-integer values.
+
+Importantly, nested domain indices (`imin`, `imax`, `jmin`, `jmax`) are defined relative to the first interior (i.e., non-ghost) grid point of the parent domain, such that each nested domain covers parent grid cells `imin, ..., imax - 1` and `jmin, ..., jmax - 1` of the parent interior. Closed parent domains include one ghost point along each lateral boundary. Global parent domains with zonally periodic and north-folding lateral boundaries only include one ghost point along the southern boundary (which is closed by the Antarctic continent). NEMO Cookbook automatically accounts for these ghost points when defining the parent grid indices.
+
+**Note, nested domains which cross the north fold or the zonally periodic boundary of their parent domain are not currently supported.**
 
 **Summary**
 
@@ -353,7 +365,7 @@ Below we summarise the internal steps taken to define a nested NEMODataTree from
 
     4. Re-define the dimensions `dims` and coordinates `coords` of each grid dataset to use `i{dom}`, `j{dom}`, `k{dom}` as used to define the semi-discrete equations in NEMO, where *dom* is the unique domain number.
 
-    5. **Clip nested child domains to remove ghost points along the boundaries & add a mapping from the parent grid indices to the child grid indices to the `coords`.**
+    5. **Validate the number of ghost points in each nested child domain, clip nested child domains to remove ghost points along the boundaries & add a mapping from the parent grid indices to the child grid indices to the `coords`.**
 
     6. **Assemble dictionaries of processed NEMO model grid datasets for each of the parent, child and grandchild domains.**
 
