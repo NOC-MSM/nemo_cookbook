@@ -1,5 +1,95 @@
 # What's New
 
+## v2026.12.0 - 17th December 2026
+
+### New Features
+
+* **Added `virtualize_from_paths()` class method to `NEMODataTree`:**
+     * Enables users to construct a virtual NEMODataTree from local collections of NetCDF NEMO model outputs, using VirtualiZarr, without duplicating the original data.
+     * Requires the new optional `virtual` dependencies: `pip install nemo_cookbook[virtual]`.
+
+* **Added `to_domain_cfg()` method to `NEMODataTree` enabling users to create a NEMO `domain_cfg` dataset for parent, child or grandchild domains from the coordinates, grid scale factors and land-sea masks of a NEMODataTree (optionally including reference vertical scale factors and water column heights via `vco_ref=True`).**
+
+* **Added `keep_dom_vars` argument to `NEMODataTree` constructors enabling users to transfer selected domain variables to `gridT` nodes.**
+
+* **Added `add_halos()` method and `nftype` property to `NEMODataArray`:**
+     * `add_halos()` adds halo points to variables defined on north folding NEMO parent domains by applying the north fold & zonally periodic lateral boundary conditions, using a new lazy implementation of the NEMO north folding lateral boundary condition (`lbc_nfd`).
+     * `diff()` and `derivative()` now support finite differences across the north fold of a NEMO parent domain.
+
+* **Added support for array-like depth limits in `NEMODataArray.depth_integral()` (e.g., integrating to the mixed layer depth).**
+
+* **Added new unary (`-`, `+`, `abs()`) and binary (`//`, `%`, `**`) operators to `NEMODataArray`, alongside improved consistency of existing operators.**
+
+* **Improved `binned_statistic()`:**
+     * Exposes `flox` options (`method`, `engine`, `fill_value`) via `NEMODataTree.binned_statistic()`.
+     * Supports `NEMODataArray` masks, which must be defined on the target grid.
+
+* **Added support for `NEMODataArray` masks and a user-defined fill value in `NEMODataArray.apply_mask()`.**
+
+### New Recipes
+
+* **Five additional NEMO Cookbook Recipes:**
+   1. Working with Nested NEMODataTrees - `recipe_nested_nemodatatree.ipynb`
+   2. Creating Virtual NEMODataTrees - `recipe_virtual_nemodatatree.ipynb`
+   3. Mixed Layer Heat Content - `recipe_mixed_layer_heat_content.ipynb`
+   4. Potential Energy Anomaly - `recipe_potential_energy_anomaly.ipynb` - @atb299
+   5. Extracting Meridional Hydrographic Sections (Drake Passage) - `recipe_extract_drake_passage.ipynb`
+
+### Breaking Changes
+
+* **Removed the `fillna` parameter from `NEMODataArray.diff()`, `NEMODataArray.derivative()`, `NEMODataTree.divergence()` and `NEMODataTree.curl()`. Finite differences now follow the NEMO approach, using the source and target grid land-sea masks.**
+* **Child (and grandchild) domain (i, j) coordinates in nested `NEMODataTrees` are now mapped from parent domain indices so that interior domain indices always begin at 1, consistent with NEMO.**
+
+### Refactored
+
+* **Replaced the eager `lbc_nfd()` function with a lazy (dask-compatible) `_apply_lbc_nfd()` implementation of the NEMO north folding lateral boundary condition.**
+* **Updated `create_dom_mask()` to compute land-sea masks at T/U/V/W/F grid points.**
+* **`NEMODataTree._get_weights()` now returns `NEMODataArrays`.**
+
+### Bug Fixes
+
+* **Fix `divergence()` and `curl()` methods of `NEMODataTree` when applied to nested NEMO model domains - @atb299**
+* **Fix hardcoded coordinates and `nftype` & `iperio` attributes for variables in nested NEMO model domains**
+* **Fix nested domain parent index mapping in `NEMODataTree` construction**
+* **Drop scalar `time_counter` variables from `domain_cfg` datasets during `NEMODataTree` construction**
+* **Fix `NEMODataTree` construction & combination issues:**
+     * Avoid modifying user-provided dicts & datasets in `from_datasets()`.
+     * Support parent domains defined by only a domain file in `from_paths()`.
+     * Respect user `iperio` & `nftype` parameters in `from_zarr()` and `from_icechunk()`.
+     * Update `iperio` & `nftype` when using `clip_grid()` and `clip_domain()`.
+     * Retain `NEMODataTree` name in `merge()` and `concat()`.
+     * Only squeeze non-core singleton domain dimensions, supporting single-level configurations.
+     * Support leading `/` in variable paths and clipped domains in `extract_zonal_section()` & `extract_meridional_section()`.
+     * Raise informative errors for missing domain scale factors and coordinates, and invalid `nbghost_child` values.
+
+### Documentation
+
+* **Added AI & versioning policies to the Development section of the docs, and added `CLAUDE.md` for AI agents.**
+* **Updated User Guide and How To... Guide to document north fold treatment, `diff()`, `derivative()`, `divergence()`, `curl()`, `add_halos()`, `to_domain_cfg()`, `keep_dom_vars` and `binned_statistic()` options.**
+* **Fixed typos and inconsistencies between the code, docs and recipes - @atb299**
+
+### Pull Requests
+
+* 63 feature add virtualize from paths class method by @oj-tooth in https://github.com/NOC-MSM/nemo_cookbook/pull/64
+* Refactor NEMODataArray operator methods to improve consistency & add new unary operators. by @oj-tooth in https://github.com/NOC-MSM/nemo_cookbook/pull/68
+* 66 feature add to domain cfg accessor to nemodatatree by @oj-tooth in https://github.com/NOC-MSM/nemo_cookbook/pull/69
+* 65 feature add keep dom vars arg to nemodatatree constructors by @oj-tooth in https://github.com/NOC-MSM/nemo_cookbook/pull/70
+* 71 feature add support for arrays as depth integral limits by @oj-tooth in https://github.com/NOC-MSM/nemo_cookbook/pull/72
+* Fix drop time_counter as legacy coords and updated docstring formatting. by @oj-tooth in https://github.com/NOC-MSM/nemo_cookbook/pull/75
+* 31 feature improve north folding treatment in discrete operators by @oj-tooth in https://github.com/NOC-MSM/nemo_cookbook/pull/76
+* Applied suggested fixes for divergence() and curl() by @atb299 in https://github.com/NOC-MSM/nemo_cookbook/pull/78
+* [bug] Fix coordinate errors & extend unit testing for nested domains. by @oj-tooth in https://github.com/NOC-MSM/nemo_cookbook/pull/80
+* Fixes for typos and inconsistencies between the code and docs. by @atb299 in https://github.com/NOC-MSM/nemo_cookbook/pull/83
+* Fix Markdown prose, link, and typo inconsistencies in recipe notebooks by @atb299 in https://github.com/NOC-MSM/nemo_cookbook/pull/84
+* 81 feature improve north folding support in diff and derivative methods by @oj-tooth in https://github.com/NOC-MSM/nemo_cookbook/pull/85
+* 86 bug fix nemodatatree processing bugs ahead of v2026120 by @oj-tooth in https://github.com/NOC-MSM/nemo_cookbook/pull/87
+* 88 refactor improve compute binned statistic method by @oj-tooth in https://github.com/NOC-MSM/nemo_cookbook/pull/89
+* Fixed nested domain parent index mapping by @oj-tooth in https://github.com/NOC-MSM/nemo_cookbook/pull/91
+* 54 recipe add new getting started recipes by @oj-tooth in https://github.com/NOC-MSM/nemo_cookbook/pull/92
+* Add potential_energy_anomaly recipe by @atb299 in https://github.com/NOC-MSM/nemo_cookbook/pull/82
+
+**Full Changelog**: https://github.com/NOC-MSM/nemo_cookbook/compare/v2026.09.01...v2026.12.0
+
 ## v2026.09.01 - 10th September 2026
 
 ### New Features

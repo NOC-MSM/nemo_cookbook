@@ -172,13 +172,23 @@ NEMO Cookbook recipes are Jupyter Notebooks available to view statically in our 
 
 #### **Available Recipes:**
 
+- Working with Nested NEMO model outputs.
+
+- Working with CMORISED NEMO model outputs.
+
+- Creating Virtual NEMODataTrees without duplicating original output data.
+
 - Meridional overturning stream function in an arbitrary tracer coordinates.
 
 - Meridional overturning stream function in depth coordinates (z/z*).
 
 - Upper ocean heat content.
 
+- Mixed layer ocean heat content.
+
 - Upper ocean potential energy anomaly.
+
+- Barotropic stream functions.
 
 - Meridional heat & salt transports.
 
@@ -190,19 +200,23 @@ NEMO Cookbook recipes are Jupyter Notebooks available to view statically in our 
 
 - Extracting volume transports and properties along the Overturning in the Subpolar North Atlantic array.
 
+- Extracting volume transports and properties along thr RAPID-MOCHA array.
+
+- Extracting volume transports and properties across Drake Passage.
+
 - Vertical coordinate transformations.
 
-- Barotropic stream functions.
+- Regridding using xESMF.
 
 #### **Recipes In Development:**
 
 - Meridional overturning stream functions in depth coordinates (MEs).
 
-- Mixed layer heat content. 
-
-- Sea ice diagnostics.
-
 - Vorticity diagnostics.
+
+- Validation of sea surface temperature using OceanDataStore ocean observations.
+
+- Validation of sea ice extent using OceanDataStore sea ice observations
 
 ## **Funding**
 The ongoing development of NEMO Cookbook is funded by the following projects: 
